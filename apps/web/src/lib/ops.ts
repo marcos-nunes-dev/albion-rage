@@ -1,9 +1,10 @@
 // Observability of the site (docs/observability.md): its server errors, the reports it renders, and a
-// heartbeat (memory, CPU, the report cache) go to ops_runs through ops_report, with the service key: the
+// heartbeat (memory, CPU, the report cache, storage downloads) go to ops_runs through ops_report, with the service key: the
 // anonymous budget is shared by anyone holding the public key, and only the site may report as 'web'.
 // Reporting never breaks a page: a lost row is better than a failed request.
 
 import { monitorEventLoopDelay } from 'node:perf_hooks'
+import { storageReads } from './report-bytes'
 import { serviceClientOrNull } from './service-client'
 import { publicClient } from './supabase'
 
@@ -64,6 +65,10 @@ export function startHeartbeat(everyMs = 5 * 60_000): void {
       report_hits: reportCache.hits,
       report_renders: reportCache.renders,
       report_cache_mb: Math.round(reportCache.bytes / 1e6),
+      // the reports' files downloaded from storage (the free plan's egress) and the gzipped bytes kept (report-bytes.ts)
+      storage_downloads: storageReads.downloads,
+      storage_download_bytes: storageReads.bytes,
+      storage_kept_mb: Math.round(storageReads.keptBytes / 1e6),
       loop_lag_p99_ms: Math.round(lag.percentile(99) / 1e6),
       loop_lag_max_ms: Math.round(lag.max / 1e6),
       // renders waiting for a slot right now (report-response.ts RENDER_SLOTS)
@@ -72,6 +77,8 @@ export function startHeartbeat(everyMs = 5 * 60_000): void {
     lag.reset()
     reportCache.hits = 0
     reportCache.renders = 0
+    storageReads.downloads = 0
+    storageReads.bytes = 0
     void report('heartbeat', true, null, detail)
   }, everyMs).unref()
 }

@@ -68,6 +68,20 @@ describe("a battle's report, read from storage", () => {
     expect(reads).toEqual(['b3', 'b3'])
   })
 
+  it('the fight read last stays when a 5th one opens: the oldest read goes, not the first one read', async () => {
+    for (const id of ['c1', 'c2', 'c3', 'c4', 'c5']) files.set(id, { who: id })
+    for (const id of ['c1', 'c2', 'c3', 'c4']) await battleReport(id, null, row('v1'))
+    // c1 read again (kept), then a 5th fight opens
+    await battleReport('c1', null, row('v1'))
+    await battleReport('c5', null, row('v1'))
+    reads.length = 0
+    await battleReport('c1', null, row('v1'))
+    expect(reads).toEqual([])
+    // c2 was the one read longest ago: it went
+    await battleReport('c2', null, row('v1'))
+    expect(reads).toEqual(['c2'])
+  })
+
   it('keeps what each version read has (its panels), so an ask for what is not there is refused without reading again', async () => {
     files.set('b9', { battles: [{ engagements: [{ phases: [{}] }], singles: [], breakdowns: { Alice: {} } }] })
     await battleReport('b9', null, row('v1'))

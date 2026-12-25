@@ -7,6 +7,7 @@ import type { BattleReport } from '@ang/analysis'
 import { type PanelShape, panelShape } from '@ang/report'
 import { readReportFile } from '@ang/server/reports'
 import { must } from './db'
+import { versionedStorage } from './report-bytes'
 import { serviceClient } from './service-client'
 import { type BattleSide, pickSide, sideFileId, sidesOf } from './sides'
 import { publicClient } from './supabase'
@@ -47,11 +48,14 @@ export async function battleReport(id: string, lado?: string | null, row?: Battl
   const key = reportVersionKey(id, side?.key, data.report_at)
   const kept = recent.get(key)
   if (kept && Date.now() - kept.at < RECENT_MS) {
-    // read again while kept: kept longer (a reader opening the drops tab's cards one by one)
+    // read again while kept: kept longer (a reader opening the drops tab's cards one by one), and last to
+    // go (the oldest read goes first, not the first one read: a much-read fight outlived a 5th one opened)
     kept.at = Date.now()
+    recent.delete(key)
+    recent.set(key, kept)
     return kept.report
   }
-  const entry = { at: Date.now(), report: readBattleReport(id, sides, side, data) }
+  const entry = { at: Date.now(), report: readBattleReport(id, sides, side, data, key) }
   recent.set(key, entry)
   for (const [k, v] of recent) if (recent.size > RECENT_MAX || Date.now() - v.at >= RECENT_MS) recent.delete(k)
   // a failed read, none, or another side's reading is not kept
@@ -114,6 +118,7 @@ async function readBattleReport(
   sides: BattleSide[],
   side: BattleSide | null,
   data: BattleReportRow,
+  version: string,
 ): Promise<StoredBattleReport | null> {
   const asked = side?.key ?? null
   // the battle's own file and the database column hold the default side's reading
@@ -122,11 +127,13 @@ async function readBattleReport(
     return { report, side: read, fallback: read !== asked }
   }
   if (data.report_stored) {
+    // the file's bytes are kept by the report's version: a later miss above is a parse, not a download
+    const db = versionedStorage(serviceClient(), version)
     const file = sideFileId(id, sides, side)
-    const own = await readReportFile<BattleReport>(serviceClient(), 'battles', file)
+    const own = await readReportFile<BattleReport>(db, 'battles', file)
     if (own) return { report: own, side: asked, fallback: false }
     // a side's file not there (a rebuild in progress): the default side's, which names its side
-    const first = file !== id ? await readReportFile<BattleReport>(serviceClient(), 'battles', id) : null
+    const first = file !== id ? await readReportFile<BattleReport>(db, 'battles', id) : null
     if (first) return ofDefault(first)
   }
   const old = must(await publicClient().from('battles').select('report').eq('id', id).maybeSingle(), 'Não foi possível ler o relatório')
@@ -142,11 +149,13 @@ export function sessionReportFile(id: string, version: string): Promise<BattleRe
   const key = `${id}|${version}`
   const kept = recentSessions.get(key)
   if (kept && Date.now() - kept.at < RECENT_MS) {
-    // read again while kept: kept longer (a reader opening the drops tab's cards one by one)
+    // read again while kept: kept longer, and last to go (as a battle's)
     kept.at = Date.now()
+    recentSessions.delete(key)
+    recentSessions.set(key, kept)
     return kept.report
   }
-  const entry = { at: Date.now(), report: readReportFile<BattleReport>(serviceClient(), 'sessions', id) }
+  const entry = { at: Date.now(), report: readReportFile<BattleReport>(versionedStorage(serviceClient(), version), 'sessions', id) }
   recentSessions.set(key, entry)
   for (const [k, v] of recentSessions) if (recentSessions.size > RECENT_SESSIONS || Date.now() - v.at >= RECENT_MS) recentSessions.delete(k)
   const drop = () => {
