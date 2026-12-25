@@ -102,7 +102,12 @@ export interface PlayerBreakdown {
    * cost `lostS` seconds of damage (each counted at its cut). Damage per minute divides by activeS - lostS
    * (damageSeconds). Absent when none, and in older reports.
    */
-  damageCut?: { s: number; lostS: number }
+  damageCut?: {
+    s: number
+    lostS: number
+    /** The stretches it counted ([from, to] in seconds from the fight's start, the cut): a stretch of the fight recuts by them. Absent in older reports. */
+    lost?: [number, number, number][]
+  }
   dead: Span[]
   /** Fighting while no recorder saw the player: nothing there is known. */
   unseen: Span[]

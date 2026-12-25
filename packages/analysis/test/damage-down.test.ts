@@ -5,7 +5,7 @@ import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
 import { damageSeconds } from '../src/breakdown/types'
 import { controlOn } from '../src/control'
-import { damageCutTime, damageDownAt } from '../src/damage-down'
+import { damageCutTime, damageDownAt, damageLostIn } from '../src/damage-down'
 import type { Cast, Player, World } from '../src/world'
 
 const gd = createGameData({
@@ -63,14 +63,23 @@ describe('enemy CC and damage cuts, from the game data', () => {
       ],
     } as unknown as World
     // fighting 0-20 s: 7 s under -40% = 2.8 s lost
-    expect(damageCutTime(world, ours, gd, [[0, 20_000]])).toEqual({ s: 7, lostS: 3 })
+    expect(damageCutTime(world, ours, gd, [[0, 20_000]])).toEqual({ s: 7, lostS: 3, lost: [[2000, 9000, 0.4]] })
     // fighting only 5-20 s: 4 s of it under the cut
-    expect(damageCutTime(world, ours, gd, [[5000, 20_000]])).toEqual({ s: 4, lostS: 2 })
+    expect(damageCutTime(world, ours, gd, [[5000, 20_000]])).toEqual({ s: 4, lostS: 2, lost: [[5000, 9000, 0.4]] })
     // fighting only inside the cut: half of it at most
     expect(damageCutTime(world, ours, gd, [[2000, 9000]]).lostS).toBe(3)
-    expect(damageCutTime(world, theirs, gd, [[0, 20_000]])).toEqual({ s: 0, lostS: 0 })
+    expect(damageCutTime(world, theirs, gd, [[0, 20_000]])).toEqual({ s: 0, lostS: 0, lost: [] })
     // the seconds damage per minute divides by only ever shrink
     expect(damageSeconds({ activeS: 60, damageCut: { s: 7, lostS: 3 } })).toBe(57)
     expect(damageSeconds({ activeS: 60 })).toBe(60)
+  })
+
+  // review 2026-12-25 (uma-verdade U2): the Função × função divided a stretch's damage by its whole time in combat;
+  // a stretch leaves out the cut's own stretches inside it, by the same rule
+  it('a stretch of the fight leaves out the cut inside it, at its cut, half of its time at most', () => {
+    const lost: [number, number, number][] = [[2, 9, 0.4]]
+    expect(damageLostIn(lost, [5, 20], 15)).toBeCloseTo(1.6)
+    expect(damageLostIn(lost, [10, 20], 10)).toBe(0)
+    expect(damageLostIn([[0, 10, 0.8]], [0, 10], 10)).toBe(5)
   })
 })

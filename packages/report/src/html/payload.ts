@@ -20,6 +20,7 @@ import {
   KILL_ASSIST_S,
   KILLS_MIN,
   LOW_HP,
+  MAX_LOST_SHARE,
   MIN_ACTIVE_S,
   MIN_CELL,
   NAME_SHARE,
@@ -168,8 +169,11 @@ export function breakdownOf(b: BattleSummary, name: string): SentBreakdown | nul
   return { ...rest, drops: rest.drops ? { ...rest.drops, share: dropShare(rest.drops) } : null }
 }
 
-/** What the battle's own tabs read of each player's page (the players' table, presence, Brawl); the rest comes when the page opens. */
-const LIGHT_BREAKDOWN = ['dead', 'unseen', 'away', 'tones', 'hitsUnseen', 'presence', 'activeS'] as const
+/**
+ * What the battle's own tabs read of each player's page (the players' table, presence, Brawl, the damage cut the
+ * Função × função's damage per minute leaves out); the rest comes when the page opens.
+ */
+const LIGHT_BREAKDOWN = ['dead', 'unseen', 'away', 'tones', 'hitsUnseen', 'presence', 'activeS', 'damageCut'] as const
 
 /**
  * Each of our players' page as the battle page needs it: in full (the CLI's file), or, when the pages are
@@ -433,6 +437,8 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
     rolePlural: Object.fromEntries(Object.entries(ROLE_PLURAL).map(([k, v]) => [k, L(v)])),
     // the fighting time a player needs to be compared (breakdown.ts)
     minActiveS: MIN_ACTIVE_S,
+    // the most of a player's time an enemy's damage cut leaves out of damage per minute (damage-down.ts damageLostIn)
+    damageCutMaxShare: MAX_LOST_SHARE,
     // the player's page states these rules (breakdown.ts)
     engageNeedsHeal: ENGAGE_NEEDS_HEAL,
     nearS: NEAR_MS / 1000,

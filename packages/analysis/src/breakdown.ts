@@ -634,7 +634,15 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     source: p.recorder != null ? 'app' : 'estimate',
     active: active.map(span),
     activeS: Math.round(activeMs / 1000),
-    ...(damageCut.lostS >= 1 ? { damageCut } : {}),
+    ...(damageCut.lostS >= 1
+      ? {
+          damageCut: {
+            s: damageCut.s,
+            lostS: damageCut.lostS,
+            lost: damageCut.lost.map(([a, b, cut]): [number, number, number] => [sec(a), sec(b), cut]),
+          },
+        }
+      : {}),
     dead: dead.map(span),
     unseen: unseen.filter((s) => s[1] - s[0] >= UNSEEN_GAP_MS).map(span),
     seenShare: shareOf(seen),

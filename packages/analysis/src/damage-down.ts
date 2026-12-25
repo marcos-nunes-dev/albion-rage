@@ -64,7 +64,7 @@ export function damageDownAt(world: World, p: Player, t: number, gd: GameData): 
 }
 
 /** Damage per minute leaves out at most this share of a player's time: a cut never takes most of the fight away. */
-const MAX_LOST_SHARE = 0.5
+export const MAX_LOST_SHARE = 0.5
 
 /**
  * How much of `spans` a player spent under an enemy's damage cut, and the time it cost them: each stretch counts its
@@ -72,7 +72,12 @@ const MAX_LOST_SHARE = 0.5
  * time minus what was lost, so a DPS under a barrel is compared as if they had hit unhindered (2026-12-21, Marcos):
  * it only ever raises their rate, by half their time at most.
  */
-export function damageCutTime(world: World, p: Player, gd: GameData, spans: Span[]): { s: number; lostS: number } {
+export function damageCutTime(
+  world: World,
+  p: Player,
+  gd: GameData,
+  spans: Span[],
+): { s: number; lostS: number; lost: [number, number, number][] } {
   // each spell's showings as stretches of its game seconds (a reappearance inside one only extends it)
   const runs: { from: number; to: number; cut: number }[] = []
   for (const x of cutsOf(world.gains ?? [], gd).get(p) ?? []) {
@@ -86,18 +91,37 @@ export function damageCutTime(world: World, p: Player, gd: GameData, spans: Span
     }
     if (open) runs.push(open)
   }
-  if (!runs.length) return { s: 0, lostS: 0 }
+  if (!runs.length) return { s: 0, lostS: 0, lost: [] }
   // the largest cut first, each level counting only the time no larger cut already took (few levels: one per spell)
   let covered: Span[] = []
   let underMs = 0
   let lostMs = 0
+  // the stretches it counted, each with its cut: a stretch of the fight leaves out the ones inside it (damageLostIn)
+  const lost: [number, number, number][] = []
   for (const cut of [...new Set(runs.map((r) => r.cut))].sort((a, b) => b - a)) {
     const level = merge(runs.filter((r) => r.cut === cut).map((r): Span => [r.from, r.to]))
-    const ms = total(intersect(subtract(level, covered), spans))
+    const pieces = intersect(subtract(level, covered), spans)
+    const ms = total(pieces)
     underMs += ms
     lostMs += ms * cut
+    for (const [a, b] of pieces) lost.push([a, b, cut])
     covered = merge([...covered, ...level])
   }
   const cap = total(spans) * MAX_LOST_SHARE
-  return { s: Math.round(underMs / 1000), lostS: Math.round(Math.min(lostMs, cap) / 1000) }
+  return { s: Math.round(underMs / 1000), lostS: Math.round(Math.min(lostMs, cap) / 1000), lost: lost.sort((x, y) => x[0] - y[0]) }
+}
+
+/**
+ * The seconds an enemy's damage cut took inside a stretch of the fight (seconds from its start), out of `fightS` of
+ * fighting there: the cut's own stretches clipped to it (breakdown damageCut.lost), each by its cut, at most
+ * MAX_LOST_SHARE of the time. The report's Função × função recuts a stretch this way (client overview/duel.ts).
+ */
+export function damageLostIn(
+  lost: readonly (readonly [number, number, number])[],
+  range: readonly [number, number],
+  fightS: number,
+): number {
+  let s = 0
+  for (const [a, b, cut] of lost) s += Math.max(0, Math.min(b, range[1]) - Math.max(a, range[0])) * cut
+  return Math.min(s, fightS * MAX_LOST_SHARE)
 }

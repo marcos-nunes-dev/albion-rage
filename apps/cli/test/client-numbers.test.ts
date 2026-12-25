@@ -7,6 +7,8 @@ import {
   type BattleReport,
   type BattleSummary,
   battleSideNames,
+  damageLostIn,
+  damageSeconds,
   dropsOf,
   pressureOf,
   scoreOf,
@@ -19,7 +21,7 @@ import { ECHARTS_STUB, loadPage } from './dom'
 import { readSide, scaledSegments } from './scaled'
 
 /** The script's own functions, reached from outside its scope (added at its end, for this test only). */
-const EXPOSED = ['score', 'dropTally', 'playersIn', 'metricsIn', 'alliancesOf', 'sideNameOf', 'presenceOf']
+const EXPOSED = ['score', 'dropTally', 'playersIn', 'metricsIn', 'alliancesOf', 'sideNameOf', 'presenceOf', 'damageSecs']
 
 type Fn = (...args: unknown[]) => unknown
 
@@ -44,6 +46,20 @@ describe.each(['count', 'brawl'] as ScaledStyle[])("the page script's recount of
 
   // the whole fight as a stretch: from before its start to past its end
   const whole = () => [-1, (b.durationSeconds ?? 0) + 60]
+
+  // review 2026-12-25 (uma-verdade U2): the Função × função's damage per minute divided by the time in combat, the
+  // player's page, rank and averages by it without what an enemy's damage cut took (decision 19)
+  it.runIf(style === 'count')("divides damage per minute by the analysis' time, without the damage cut, in a stretch too", () => {
+    const damageCut = { s: 10, lostS: 4, lost: [[10, 20, 0.4]] as [number, number, number][] }
+    const fake = { breakdowns: { Player1: { activeS: 300, damageCut }, Old1: { damageCut: { s: 10, lostS: 4 } }, None1: {} } }
+    const secs = fns.damageSecs as Fn
+    expect(secs(fake, null, 'Player1', 300)).toBe(damageSeconds({ activeS: 300, damageCut }))
+    expect(secs(fake, [15, 100], 'Player1', 85)).toBeCloseTo(85 - damageLostIn(damageCut.lost, [15, 100], 85))
+    // an older report without the cut's stretches: the whole fight still leaves it out, a stretch cannot
+    expect(secs(fake, null, 'Old1', 300)).toBe(296)
+    expect(secs(fake, [15, 100], 'Old1', 85)).toBe(85)
+    expect(secs(fake, null, 'None1', 300)).toBe(300)
+  })
 
   it('counts the score of the whole fight as the analysis recorded it', () => {
     const players = (fns.playersIn as Fn)(battle, whole())

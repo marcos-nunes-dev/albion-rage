@@ -101,6 +101,19 @@ export const OVERVIEW_DUEL_JS = String.raw`
     }
     return slices * s.sliceSeconds;
   }
+  // the seconds a player's damage per minute divides by, as the player's page, the rank and the averages (analysis
+  // breakdown/types.ts damageSeconds, decision 19): the time in combat without what an enemy's damage cut took. The
+  // whole fight: the analysis' own lostS; a stretch: the cut's stretches inside it (damage-down.ts damageLostIn), an
+  // older report without them none
+  function damageSecs(battle, range, name, secs) {
+    const b = battle.breakdowns && battle.breakdowns[name];
+    const cut = b && b.damageCut;
+    if (!cut) return secs;
+    if (!range) return Math.max(0, secs - (cut.lostS || 0));
+    let lost = 0;
+    for (const x of cut.lost || []) lost += Math.max(0, Math.min(x[1], range[1]) - Math.max(x[0], range[0])) * x[2];
+    return Math.max(0, secs - Math.min(lost, secs * data.damageCutMaxShare));
+  }
   function duelSide(battle, range, list, role) {
     const out = { players: [], unseen: 0 };
     for (const p of list) {
@@ -113,7 +126,7 @@ export const OVERVIEW_DUEL_JS = String.raw`
       // their hits never reached the recordings (a big fight): their damage is not known
       const blind = battle.breakdowns && battle.breakdowns[p.name] && battle.breakdowns[p.name].hitsUnseen;
       if (blind) out.unseen++;
-      out.players.push({ p, m, secs, blind });
+      out.players.push({ p, m, secs, damageSecs: damageSecs(battle, range, p.name, secs), blind });
     }
     return out;
   }
@@ -129,12 +142,14 @@ export const OVERVIEW_DUEL_JS = String.raw`
     }
     return out;
   }
+  // a rate's time: damage per minute without what an enemy's damage cut took (damageSecs), the rest the time in combat
+  const rateSecs = (metric, x) => (metric.key === 'damageToPlayers' ? x.damageSecs : x.secs);
   // the role's value of a row (see DUEL_METRICS)
   function duelValue(side, metric, mine, other) {
     const list = side.players.filter((x) => !(metric.key === 'damageToPlayers' && x.blind));
     if (!list.length) return null;
     const sum = (k) => list.reduce((n, x) => n + (x.m[k] || 0), 0);
-    if (metric.kind === 'rate') return sum(metric.key) / Math.max(1 / 60, list.reduce((n, x) => n + x.secs, 0) / 60);
+    if (metric.kind === 'rate') return sum(metric.key) / Math.max(1 / 60, list.reduce((n, x) => n + rateSecs(metric, x), 0) / 60);
     if (metric.kind === 'of') return mine && mine[metric.of] ? sum(metric.key) / mine[metric.of] : null;
     // kills on a third party can pass the other side's deaths: at most all of them
     if (metric.kind === 'killShare') return other && other.deaths ? Math.min(1, sum('kills') / other.deaths) : null;
@@ -150,7 +165,7 @@ export const OVERVIEW_DUEL_JS = String.raw`
   // one player's value of a row: the row's number for them alone (a share of the same totals, their rate)
   function personValue(metric, x, mine, other) {
     const m = x.m;
-    if (metric.kind === 'rate' || metric.kind === 'sideRate') return (m[metric.key] || 0) / (x.secs / 60);
+    if (metric.kind === 'rate' || metric.kind === 'sideRate') return (m[metric.key] || 0) / Math.max(1 / 60, rateSecs(metric, x) / 60);
     if (metric.kind === 'of') return mine && mine[metric.of] ? (m[metric.key] || 0) / mine[metric.of] : null;
     if (metric.kind === 'killShare') return other && other.deaths ? (m.kills || 0) / other.deaths : null;
     if (metric.kind === 'load') return mine && mine[metric.key] && mine.n ? (m[metric.key] || 0) / mine[metric.key] * mine.n : null;

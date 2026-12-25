@@ -486,6 +486,12 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
     peers: null,
     rate: s.perMin * x.activeS,
   })
+  // the stretches an enemy's damage cut took on the combined timeline (a stretch of the fights recuts by them)
+  const cutLost = (list: [number, number, number][]) =>
+    list.flatMap(([from, to, cut]): [number, number, number][] => {
+      const at = place.span([from, to])
+      return at ? [[at[0], at[1], cut]] : []
+    })
   // "visto" weighed by the time alive in each fight (older reports: the time in combat)
   const weight = x.aliveS ?? x.activeS
   if (!kept) {
@@ -506,6 +512,9 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
       mountChanges: moments(x.mountChanges),
       loot: moments(x.loot),
       controlled: place.spans(x.controlled),
+      ...(x.damageCut
+        ? { damageCut: { s: x.damageCut.s, lostS: x.damageCut.lostS, ...(x.damageCut.lost ? { lost: cutLost(x.damageCut.lost) } : {}) } }
+        : {}),
       slots: [],
       autoAttack: { ...x.autoAttack },
       other: { ...(x.other ?? { hits: 0, damage: 0, healing: 0 }) },
@@ -572,8 +581,18 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
   }
   b.activeS += x.activeS
   // the time each fight's damage cut took, summed with the time it divides (damageSeconds)
-  if (x.damageCut || b.damageCut)
-    b.damageCut = { s: (b.damageCut?.s ?? 0) + (x.damageCut?.s ?? 0), lostS: (b.damageCut?.lostS ?? 0) + (x.damageCut?.lostS ?? 0) }
+  if (x.damageCut || b.damageCut) {
+    // its stretches placed on the report's clock (a stretch of the fights recuts by them); one older fight without: none
+    const lost =
+      (!b.damageCut || b.damageCut.lost) && (!x.damageCut || x.damageCut.lost)
+        ? [...(b.damageCut?.lost ?? []), ...cutLost(x.damageCut?.lost ?? [])]
+        : undefined
+    b.damageCut = {
+      s: (b.damageCut?.s ?? 0) + (x.damageCut?.s ?? 0),
+      lostS: (b.damageCut?.lostS ?? 0) + (x.damageCut?.lostS ?? 0),
+      ...(lost ? { lost } : {}),
+    }
+  }
   m.seen += x.seenShare * weight
   m.weight += weight
   // seen in another fight from its start (or late again): "came late" no longer tells the unseen time
