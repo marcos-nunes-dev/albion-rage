@@ -7,7 +7,7 @@ import type { GameData } from '@ang/game-data'
 import { battleMountRides, mountSpans } from './battle-mounts'
 import { controlOn, NO_MOUNT_CC } from './control'
 import { covered, deadSpans } from './presence'
-import { between, lowerBound } from './util'
+import { anyBetween, between, lowerBound } from './util'
 import type { Player, World } from './world'
 
 /**
@@ -36,8 +36,12 @@ const FIGHT_AFTER_MS = 10_000
 /** At most this many retreats per fight, this many names each (a forged recording is no flood). */
 const MAX_RETREATS = 20
 const MAX_LEFT = 40
-/** At most this many first mounts looked at per guild (a forged recording of endless mounting is no hang). */
+/**
+ * At most this many first mounts looked at per guild, and over all the guilds (a forged recording of endless mounting, or
+ * of thousands of guilds, is no hang).
+ */
 const MAX_CANDIDATES = 2000
+const MAX_CANDIDATES_ALL = 5000
 
 /** Inside one of these spans (sorted, apart) at t: the last one starting by t. */
 function inSpans(spans: readonly (readonly [number, number])[], t: number): boolean {
@@ -90,34 +94,38 @@ export function mountedRetreats(
     byGuild.set(p.guild, list)
   }
   const inFight = (t: number) => windows.some(([a, b]) => t >= a && t <= b + FIGHT_AFTER_MS)
+  // when their damage hit each guild of ours, read once (each candidate's pressure is then a binary search)
+  const pressedAt = new Map<string, number[]>()
+  for (const h of world.hits) {
+    if (h.change >= 0 || h.targetEntity?.kind !== 'player' || h.causerEntity?.kind !== 'player' || h.causerEntity.player.friendly) continue
+    const target = h.targetEntity.player
+    if (!target.friendly || !target.guild || !byGuild.has(target.guild) || (group && !group.has(target.name))) continue
+    const list = pressedAt.get(target.guild) ?? []
+    list.push(h.t)
+    pressedAt.set(target.guild, list)
+  }
   const out: MountedRetreat[] = []
+  let lookedAll = 0
   for (const [guild, members] of byGuild) {
-    if (members.length < SMALL_MIN) continue
-    const names = new Set(members.map((p) => p.name))
+    if (members.length < SMALL_MIN || lookedAll >= MAX_CANDIDATES_ALL) continue
+    const pressure = pressedAt.get(guild) ?? []
     // each member's rides, deaths and battle-mount rides, read once (a check per candidate is a binary search)
     const rideOf = new Map(members.map((p) => [p.name, mountSpans(world, p.name)]))
     const deadOf = new Map(members.map((p) => [p.name, deadSpans(world, world.players.get(p.name) ?? p)]))
     const battleOf = new Map(members.map((p) => [p.name, battleMountRides(world, p.name).map((r): [number, number] => [r.from, r.to + 1])]))
     const mountedAt = (name: string, t: number) => inSpans(rideOf.get(name) ?? [], t)
     const starts = members
-      .flatMap((p) => mountSpans(world, p.name).map(([from, to]) => ({ name: p.name, from, to })))
+      .flatMap((p) => (rideOf.get(p.name) ?? []).map(([from, to]) => ({ name: p.name, from, to })))
       .sort((a, b) => a.from - b.from)
     let next = Number.NEGATIVE_INFINITY
     let looked = 0
-    for (let i = 0; i < starts.length && looked < MAX_CANDIDATES; i++) {
+    for (let i = 0; i < starts.length && looked < MAX_CANDIDATES && lookedAll < MAX_CANDIDATES_ALL; i++) {
       const t0 = (starts[i] as (typeof starts)[number]).from
       if (t0 < next || !inFight(t0)) continue
       looked++
+      lookedAll++
       // under their pressure (the cheap test first)
-      const pressed = between(world.hits, t0 - PRESSURE_MS, t0).some(
-        (h) =>
-          h.change < 0 &&
-          h.targetEntity?.kind === 'player' &&
-          names.has(h.targetEntity.player.name) &&
-          h.causerEntity?.kind === 'player' &&
-          !h.causerEntity.player.friendly,
-      )
-      if (!pressed) continue
+      if (!anyBetween(pressure, t0 - PRESSURE_MS, t0)) continue
       // alive, seen, on foot (not on a mount, nor a battle mount) just before it
       const base = members.filter(
         (p) =>
@@ -173,18 +181,17 @@ export function mountedRetreats(
       })
     }
   }
-  // a death after two retreats of the guild is the last one's (the one they stayed in), never listed twice
+  // a death after two retreats of the guild is the last one's (the one they stayed in), never listed twice (a death is
+  // always after the retreat it is listed in: the last retreat listing it is the latest before it)
   out.sort((a, b) => a.offsetMs - b.offsetMs)
-  for (let i = 0; i < out.length; i++) {
-    const r = out[i] as MountedRetreat
-    r.left = r.left.filter(
-      (x) =>
-        !out.some(
-          (o, j) =>
-            j > i && o.guild === r.guild && o.offsetMs < x.offsetMs && o.left.some((y) => y.name === x.name && y.offsetMs === x.offsetMs),
-        ),
-    )
-  }
+  const deathKey = (r: MountedRetreat, x: MountedRetreat['left'][number]) => `${r.guild}|${x.name}|${x.offsetMs}`
+  const lastOf = new Map<string, number>()
+  out.forEach((r, i) => {
+    for (const x of r.left) lastOf.set(deathKey(r, x), i)
+  })
+  out.forEach((r, i) => {
+    r.left = r.left.filter((x) => lastOf.get(deathKey(r, x)) === i)
+  })
   return out.filter((r) => r.left.length).slice(0, MAX_RETREATS)
 }
 

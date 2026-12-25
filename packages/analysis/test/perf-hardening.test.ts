@@ -16,6 +16,7 @@ import {
   readyBounds,
 } from '../src'
 import { damageDownAt } from '../src/damage-down'
+import { mountedRetreats } from '../src/retreats'
 import { maxOf, minOf } from '../src/util'
 
 const gd = createGameData({
@@ -176,6 +177,55 @@ describe('a crafted recording runs in time', () => {
     const [, ms] = timed(() => playerBreakdowns(w, gd, 3000))
     expect(ms).toBeLessThan(5000)
   }, 60_000)
+
+  // review 2026-12-25 (arquitetura R-perf): thousands of forged guilds of 3, each mounting every 2 s under their hits:
+  // the retreats' pressure test read every hit in 15 s per candidate (each guild capped, never all of them)
+  it('thousands of forged guilds mounting all the fight long: the mounted retreats', () => {
+    const guilds = 2000
+    const seen = Array.from({ length: 160 }, (_, i) => i * 1000)
+    const foe = { name: 'Foe', guild: 'THEM', friendly: false, seen, recorder: null } as unknown as Player
+    const ours: Player[] = []
+    for (let g = 0; g < guilds; g++)
+      for (let k = 0; k < 3; k++)
+        ours.push({ name: `P${g}_${k}`, guild: `G${g}`, friendly: true, seen, recorder: null } as unknown as Player)
+    const mounts = new Map(
+      ours.map((p, i) => [
+        p.name,
+        Array.from({ length: 75 }, (_, j) => [
+          { t: j * 2000 + (i % 7), mounted: true },
+          { t: j * 2000 + 1000 + (i % 7), mounted: false },
+        ]).flat(),
+      ]),
+    )
+    // their hits on the first of every guild, every 3 s, and a death of each guild's second one late in the fight
+    const hits = ours
+      .filter((_, i) => i % 3 === 0)
+      .flatMap((p, g) =>
+        Array.from({ length: 50 }, (_, j) => ({
+          t: j * 3000 + (g % 3000),
+          change: -100,
+          causerEntity: { kind: 'player', player: foe },
+          targetEntity: { kind: 'player', player: p },
+        })),
+      )
+      .sort((a, b) => a.t - b.t)
+    const marks = ours
+      .filter((_, i) => i % 3 === 1)
+      .map((p, g) => ({ type: 'death', t: 140_000 + (g % 5000), victim: { kind: 'player', player: p }, victimName: p.name }))
+    const w = {
+      battle: { events: [], start: 0, end: 160_000, recorders: [], own: new Map() },
+      players: new Map([...ours, foe].map((p) => [p.name, p])),
+      mounts,
+      spellsByPlayer: new Map(),
+      hits,
+      casts: [],
+      marks,
+      positions: new Map(),
+    } as unknown as Parameters<typeof mountedRetreats>[0]
+    const [out, ms] = timed(() => mountedRetreats(w, gd, null, [[0, 150_000]], 3000, (t) => String(t)))
+    expect(out.length).toBeLessThanOrEqual(20)
+    expect(ms).toBeLessThan(5000)
+  }, 120_000)
 
   it('the largest or smallest of a recording-sized list, as Math.max/min would say', () => {
     const big = Array.from({ length: 500_000 }, (_, i) => (i * 7919) % 1_000_003)
