@@ -10,7 +10,7 @@ export const TABS_JS = String.raw`
     return part ? Date.parse(part.start) + (sec - part.offsetS) * 1000 : Date.parse(battle.clockStart) + sec * 1000;
   };
   const timeOf = (battle, sec) => new Date(realAt(battle, sec)).toLocaleTimeString(LOCALE, { timeZone: TZ });
-  const lengthOf = (sec) => Math.floor(sec / 60) + 'm' + String(Math.round(sec % 60)).padStart(2, '0') + 's';
+  const lengthOf = (sec) => duration(sec);
 
   // draw every view of a battle for its stretch (null = the whole fight)
   const VIEWS = { kpis: kpisView, versus: versusAll, players: playersView, comps: compsView, matchup: matchupView, mini: miniView, brawl: brawlView, config: configView };

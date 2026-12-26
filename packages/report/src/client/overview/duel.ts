@@ -203,7 +203,7 @@ export const OVERVIEW_DUEL_JS =
       : metric.better === 'more' && avg && r.v < avg * DUEL_BELOW ? 'low'
       : metric.better === 'less' && r.v > 0 ? 'low' : '');
     const row = (r) => '<div class="tc-row' + (tagOf(r) ? ' tc-' + tagOf(r) : '') + '"><span class="tc-who">' + personIcon(battle, r.x.p.name, 22) + '<span><b>' + h(r.x.p.name) + '</b><small>' + h((r.x.p.weapon || '').replace(/ \d\.\d$/, '')) + '</small></span></span>'
-      + '<span class="tc-val">' + duelFmt(metric, r.v) + unit + '</span><span class="tc-time">' + deathMark(r.x.m.deaths || 0) + '<small title="' + L('tempo na luta') + '">' + Math.floor(r.x.secs / 60) + ':' + String(Math.round(r.x.secs % 60)).padStart(2, '0') + '</small></span></div>';
+      + '<span class="tc-val">' + duelFmt(metric, r.v) + unit + '</span><span class="tc-time">' + deathMark(r.x.m.deaths || 0) + '<small title="' + L('tempo na luta') + '">' + fightClock(r.x.secs) + '</small></span></div>';
     // the side's head and what each column is, kept on top while the list goes by
     return '<div class="tc-sec"><div class="tc-stick"><div class="tc-sec-head"><span class="tc-dot tc-' + cls + '"></span>' + h(label) + ' <span class="dim">' + all.length + '</span>'
       + (avg != null ? '<span class="tc-total">' + L('média por jogador {v}', { v: duelFmt(metric, avg) + (unit ? '/min' : '') }) + '</span>' : '') + '</div>'

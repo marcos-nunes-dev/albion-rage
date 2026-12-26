@@ -10,7 +10,7 @@ export const PLAYER_CONTEXT_JS = String.raw`
   const SLOT_NAMES = { Q: 'Q', W: 'W', E: 'E', R: L('Peito'), D: L('Cabeça'), F: L('Bota'), 1: L('Poção'), 2: L('Comida'), C: L('Capa') };
   const spanSum = (list) => (list || []).reduce((n, x) => n + x[1] - x[0], 0);
   const secs = (v) => Math.round(v) + ' s';
-  const clockAt = (sec) => Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0');
+  const clockAt = (sec) => fightClock(sec);
   // the page's icons (24×24 paths), drawn by the timeline, its legend and the players' list alike
   const PB_HORSE = 'M2 21h12v-2c0-2.4-.8-4.4-2.3-6l.8-2.7-1.5-1-.5-3.3-1.9 1.7C6.7 8.2 5.1 9.8 4.1 11.8l1 1.8 2.5-.8.8 1.4L4 18.5z';
   const PB_ICONS = {

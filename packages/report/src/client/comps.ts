@@ -36,7 +36,7 @@ export const COMPS_JS = String.raw`
   };
   const swapLine = (battle, x) => {
     const sec = x.offsetMs / 1000;
-    const at = Math.floor(sec / 60) + ':' + String(Math.round(sec % 60)).padStart(2, '0');
+    const at = fightClock(sec);
     return at + ' · ' + swapWhen(battle, sec) + ' · ' + SLOT_LABEL[x.slot] + ': ' + (x.from ? itemName(x.from) : L('vazio')) + ' → ' + (x.to ? itemName(x.to) : L('vazio'));
   };
   function buildRow(battle, p) {

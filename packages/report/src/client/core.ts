@@ -2,8 +2,22 @@
 // It runs in the script's one scope, after the parts before it (client.ts lists the order). Plain JavaScript
 // in a string: no backticks.
 
-export const CORE_JS = String.raw`
+import { fightClock } from '@ang/analysis'
+import { duration } from '@ang/i18n/web'
+
+// the fight's clock ("3:07", analysis clock.ts) and a length ("12m03s", i18n duration): their own source put in the
+// script, never a second m:ss here (a rounded copy read "1:60")
+const CLOCKS_JS = `
+  const fightClock = (${fightClock.toString()});
+  const duration = (${duration.toString()});
+`
+
+export const CORE_JS =
+  String.raw`
 (() => {
+` +
+  CLOCKS_JS +
+  String.raw`
   const data = JSON.parse(document.getElementById('report-data').textContent);
   // each fight's per-slice numbers come packed (html/payload.ts packSeries): back to the arrays every part reads
   for (const b of data.battles) if (b.series && b.series.packed) unpackSeries(b.series);

@@ -9,7 +9,7 @@ export const RHYTHM_JS = String.raw`
   function rhythm(el, battle, t) {
     const step = battle.timeline.bucketSeconds;
     const end = Math.max(step, battle.durationSeconds);
-    const clockOf = (sec) => Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0');
+    const clockOf = (sec) => fightClock(sec);
     const TONE = { good: t.good, warn: t.warn, bad: t.bad, neutral: t.text3 };
     // without a count there were no drops of ours: only their engages (trades included) are marked, on one row
     const brawlMode = modeOf(battle) === 'brawl';

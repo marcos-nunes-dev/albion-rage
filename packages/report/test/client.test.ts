@@ -1,7 +1,9 @@
-import { damageLostIn, MAX_LOST_SHARE } from '@ang/analysis'
+import { damageLostIn, fightClock, MAX_LOST_SHARE } from '@ang/analysis'
+import { duration } from '@ang/i18n/web'
 import { parse } from 'acorn'
 import { describe, expect, it } from 'vitest'
 import { CLIENT_JS } from '../src/client'
+import { CORE_JS } from '../src/client/core'
 import { OVERVIEW_DUEL_JS } from '../src/client/overview/duel'
 
 type Node = { type: string; [k: string]: unknown }
@@ -76,5 +78,21 @@ describe('the report page script', () => {
   it("says the player's drops count the ones their CC opened, never that they are the overview ring's", () => {
     expect(CLIENT_JS).not.toContain('o mesmo acerto do anel da visão geral')
     expect(CLIENT_JS).toContain('Os drops que o CC dele abriu contam como certos')
+  })
+
+  // review 2026-12-25 (A4-1): three hand-made m:ss rounded the seconds ("1:60", "1m60s" at 119.6 s); the script reads the
+  // analysis' fightClock and the site's duration, their own source, and has no other m:ss
+  it('writes the clock and lengths with the canonical fightClock and duration, never a rounded m:ss', () => {
+    expect(CLIENT_JS).not.toMatch(/Math\.round\([^)]*% 60\)/)
+    expect(CLIENT_JS.match(/% 60\)\)\.padStart/g) ?? []).toHaveLength(0)
+    const open = CORE_JS.indexOf('(() => {')
+    const head = CORE_JS.slice(open + '(() => {'.length, CORE_JS.indexOf('const data ='))
+    const got = new Function(`${head} return { fightClock, duration }`)() as { fightClock: typeof fightClock; duration: typeof duration }
+    for (const s of [0, 59.6, 119.6, 125, 3599.5]) {
+      expect(got.fightClock(s)).toBe(fightClock(s))
+      expect(got.duration(s)).toBe(duration(s))
+    }
+    expect(got.fightClock(119.6)).toBe('1:59')
+    expect(got.duration(119.6)).toBe('2m00s')
   })
 })
