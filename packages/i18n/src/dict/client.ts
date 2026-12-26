@@ -409,6 +409,7 @@ export const CLIENT: Record<string, string> = {
   'sob CC': 'under CC',
   'Tempo em que o CC inimigo o impedia de usar skill (stun, silêncio ou transformação; root e lentidão não contam) durante a luta, até uma limpeza tirar ou ele usar uma skill dele (o CC já tinha acabado). Esse tempo não conta como skill parada.':
     "Time the enemy's CC kept them from using skills (stun, silence or polymorph; roots and slows don't count) during the fight, until a cleanse took it off or they used a skill of their own (the CC had already ended). That time doesn't count as an idle skill.",
+  'Comparado por minuto de luta com a média da mesma função.': "Compared per minute of fighting with the same role's average.",
   Silenciou: 'Silenced',
   '1 inimigo': '1 enemy',
   '{n} inimigos diferentes': '{n} different enemies',

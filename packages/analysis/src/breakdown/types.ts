@@ -54,7 +54,8 @@ export interface BreakdownAverage {
   takenPerMin: number | null
   potions: number | null
   deaths: number | null
-  controlledS: number | null
+  /** Reports made before 2026-12-25: everyone's seconds under crowd control, in all (read by nothing now). */
+  controlledS?: number | null
   // the same role
   damagePerMin: number | null
   healingPerMin: number | null

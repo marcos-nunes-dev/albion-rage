@@ -6,7 +6,7 @@ import { VIEW_METERS } from '../evaluate/types'
 import { SEEN_BARELY, SEEN_PARTIAL, SEEN_WELL, type Span, total } from '../presence'
 import { overhealShare } from '../util'
 import { BATTLE_MOUNT, comparableRole, type PlayerRole, ROLE_PLURAL } from '../weapon-roles'
-import { fewHitsSeen, MIN_ACTIVE_S } from './peers'
+import { fewHitsSeen, MIN_ACTIVE_S, perMin } from './peers'
 import {
   type BreakdownNote,
   dropShare,
@@ -307,7 +307,7 @@ export function notesOf(
   const A = b.average
   // under CC per minute in combat, as the damage taken (a player who fought twice as long is not twice as exposed)
   const ccS = Math.round(total(b.controlled))
-  const ccPerMin = total(b.controlled) / Math.max(1, b.activeS / 60)
+  const ccPerMin = perMin(b, total(b.controlled))
   if (
     (b.role === 'Cura' || b.role === 'Dano') &&
     A?.controlledPerMinRole &&
@@ -319,7 +319,7 @@ export function notesOf(
       'warn',
       `Ficou ${ccS} s sob CC, ${rate(ccPerMin)} s por minuto de luta, ${rate(ccPerMin / A.controlledPerMinRole)}× a média dos ${roleGroup(b.role)} ${A.scope === 'guild' ? 'da guilda' : 'aliados'} (${rate(A.controlledPerMinRole)} s/min): posição exposta.`,
     )
-  const takenPerMin = t.taken / Math.max(1, b.activeS / 60)
+  const takenPerMin = perMin(b, t.taken)
   if (b.role === 'Cura' && A?.takenPerMinRole && b.activeS >= MIN_ACTIVE_S && takenPerMin >= A.takenPerMinRole * EXPOSED_FACTOR)
     add(
       'warn',
@@ -442,6 +442,8 @@ export function notesOf(
  * Away from the action this long, and this share of the fight, is worth a word: the note, the player's
  * page and the Brawl tab's presence table read the same rule (PlayerBreakdown.tones.away).
  */
+/** The player's page shows its "Sob CC" card from this many seconds under CC (fewer is noise). */
+export const CC_CARD_MIN_S = 3
 export const AWAY_NOTE_S = 20
 export const AWAY_NOTE_SHARE = 0.15
 /** Drops right: from this share good, under the other worth a look (the note, the page's tile and the overview's ring). */

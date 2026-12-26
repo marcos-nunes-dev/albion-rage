@@ -6,6 +6,7 @@ import {
   BATTLE_MOUNT,
   type BattleReport,
   type BattleSummary,
+  CC_CARD_MIN_S,
   CC_WORDS,
   coverageOf,
   DROP_OUTPUT_MIN,
@@ -463,6 +464,8 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
     overhealHigh: OVERHEAL_HIGH,
     awayNoteS: AWAY_NOTE_S,
     awayNoteShare: AWAY_NOTE_SHARE,
+    // the player's "Sob CC" card shows from this many seconds (breakdown/notes.ts)
+    ccCardMinS: CC_CARD_MIN_S,
     // what makes a second "fighting" (breakdown/spans.ts fightWindows)
     fightHits: FIGHT_HITS,
     fightGapS: FIGHT_GAP_MS / 1000,

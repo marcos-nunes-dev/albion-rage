@@ -6,6 +6,7 @@ import {
   finishBreakdowns,
   PEERS_MIN,
   type PlayerBreakdown,
+  perMin,
   presenceShare,
   type SlotBreakdown,
 } from '../src'
@@ -420,6 +421,11 @@ describe('what a caller asks', () => {
     expect(texts(all.me, 'warn')).toContain(
       'Ficou 30 s sob CC, 6 s por minuto de luta, 2,2× a média dos DPS da guilda (2,7 s/min): posição exposta.',
     )
+    // the page's "Sob CC" card reads the same average (controlledPerMinRole, perMin's division); the old seconds in
+    // all are no longer written (uma-verdade, 2026-12-25)
+    expect(all.me.average?.controlledPerMinRole).toBeCloseTo((30 / 5 + 5 / 5 + 5 / 5) / 3, 2)
+    expect(perMin(all.me, 30)).toBe(6)
+    expect(all.me.average).not.toHaveProperty('controlledS')
   })
 
   it('ranks against the same weapon when three or more fought with it', () => {

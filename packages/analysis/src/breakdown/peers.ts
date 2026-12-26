@@ -72,6 +72,9 @@ const KILL_PEERS = 10
 const GUILD_MIN_PLAYERS = 3
 
 /** Each player's numbers against the average of their guild in this battle (or every ally of ours). */
+/** A player's `v` per minute in combat (the minute floor keeps a short fight from blowing it up): one division everywhere. */
+export const perMin = (x: Pick<PlayerBreakdown, 'activeS'>, v: number): number => v / Math.max(1, x.activeS / 60)
+
 export function averages(all: Record<string, PlayerBreakdown>): void {
   // the averages' players: enough fighting time, a weapon seen, seen in most of the fight, and their hits in
   // view (a player whose damage never reached the recordings would pull the guild's down)
@@ -82,7 +85,6 @@ export function averages(all: Record<string, PlayerBreakdown>): void {
     const v = values.filter((x): x is number => x != null && Number.isFinite(x))
     return v.length >= PEERS_MIN ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100) / 100 : null
   }
-  const perMin = (x: PlayerBreakdown, v: number) => v / Math.max(1, x.activeS / 60)
   for (const b of Object.values(all)) {
     // whose weapon nobody saw, a battle mount's rider, or who fought under a minute, is compared with no one
     if (!comparableRole(b.role) || b.activeS < MIN_ACTIVE_S) continue
@@ -108,7 +110,6 @@ export function averages(all: Record<string, PlayerBreakdown>): void {
       takenPerMin: mean(group.map((x) => perMin(x, x.totals.taken))),
       potions: mean(group.map((x) => x.totals.potions)),
       deaths: mean(group.map((x) => x.totals.deaths)),
-      controlledS: mean(group.map((x) => x.controlled.reduce((n, s) => n + s[1] - s[0], 0))),
       takenPerMinRole: mean(same.map((x) => perMin(x, x.totals.taken))),
       // per minute in combat, as the damage taken: a player who fought twice as long is not twice as exposed
       controlledPerMinRole: mean(

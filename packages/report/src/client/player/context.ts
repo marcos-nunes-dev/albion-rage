@@ -32,7 +32,8 @@ export const PLAYER_CONTEXT_JS = String.raw`
   const NEAR_S = data.nearS;
   /** The rules the page's texts state (analysis breakdown/notes.ts and spans.ts), interpolated, never written in. */
   const PB_RULES = { killAssistS: data.killAssistS, killsMin: data.killsMin, dropOutputMin: data.dropOutputMin, setupMin: data.setupMin, peersMin: data.peersMin,
-    overhealHigh: data.overhealHigh, awayNoteS: data.awayNoteS, awayNoteShare: data.awayNoteShare, fightHits: data.fightHits, fightGapS: data.fightGapS };
+    overhealHigh: data.overhealHigh, awayNoteS: data.awayNoteS, awayNoteShare: data.awayNoteShare, fightHits: data.fightHits, fightGapS: data.fightGapS,
+    ccCardMinS: data.ccCardMinS };
   /** A place in a ranking ("2º" / "#2"). */
   const pbPlace = (place, of) => L('{p}º', { p: place }) + '<span>' + L(' de ') + of + '</span>';
   /** Seen in less of the fight than this, a player's numbers are partial: compared, never toned good or bad (presence.ts SEEN_PARTIAL). */

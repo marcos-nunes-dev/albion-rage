@@ -6,6 +6,7 @@ import { CLIENT_JS } from '../src/client'
 import { CORE_JS } from '../src/client/core'
 import { OVERVIEW_DUEL_JS } from '../src/client/overview/duel'
 import { OVERVIEW_MATCHUP_JS } from '../src/client/overview/matchup'
+import { PLAYER_SUMMARY_JS } from '../src/client/player/summary'
 
 type Node = { type: string; [k: string]: unknown }
 
@@ -124,5 +125,16 @@ describe('the report page script', () => {
     expect(CLIENT_JS).toContain(
       "data.battles.some((b) => b.retreats && b.retreats.length) ? ' ' + L('A linha tracejada é uma retirada montada nossa",
     )
+  })
+
+  // review 2026-12-25 (uma-verdade): the "Sob CC" card compared total seconds with the whole guild while the exposure
+  // note compares seconds per minute with the same role; one ruler now, and no report falls back to the old one
+  it('compares the "Sob CC" card per minute with the same role, as the exposure note, from the analysis threshold', () => {
+    expect(PLAYER_SUMMARY_JS).toContain("controlled >= R.ccCardMinS ? [L('Sob CC')")
+    expect(PLAYER_SUMMARY_JS).toContain(
+      "cmp(controlled / minutes, A && A.controlledPerMinRole, (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + ' s/min', 0, true, true, 'role')",
+    )
+    expect(CLIENT_JS).not.toContain('controlledS')
+    expect(CLIENT_JS).toContain("L('Comparado por minuto de luta com a média da mesma função.')")
   })
 })
