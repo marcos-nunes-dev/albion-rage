@@ -6,7 +6,7 @@
 import type { GameData } from '@ang/game-data'
 import { battleMountRides, mountSpans } from './battle-mounts'
 import { controlOn, NO_MOUNT_CC } from './control'
-import { covered, deadSpans } from './presence'
+import { covered, deadSpans, KILLING_BLOW_MS } from './presence'
 import { anyBetween, between, lowerBound } from './util'
 import type { Player, World } from './world'
 
@@ -212,8 +212,18 @@ function fateOf(
   if (mountSpans(world, p.name).some(([from]) => from > t0 && from < died)) return { fate: 'dismounted' }
   // seen all the while to their death (each second): else nothing is said
   if (!seenThrough(world, p, t0, died, coverageMs)) return { fate: 'unseen' }
+  // knocked down before it: on the ground, never free again (a knockdown ends it as the death does: unableOn reads both)
+  const down = world.marks.find(
+    (m) =>
+      m.type === 'knockdown' &&
+      m.t > t0 &&
+      m.t <= died &&
+      ((m.victim?.kind === 'player' && m.victim.player.name === p.name) || m.victimName === p.name),
+  )
+  const end = down ? down.t : died
   // the moments their damage or CC (the one that keeps from mounting) held them, in time order: the longest stretch free
-  const busy: [number, number][] = between(world.hits, t0 - 1000, died)
+  // (the blow that ends it lands just after the event: KILLING_BLOW_MS)
+  const busy: [number, number][] = between(world.hits, t0 - 1000, end + KILLING_BLOW_MS)
     .filter(
       (h) =>
         h.change < 0 &&
@@ -223,15 +233,16 @@ function fateOf(
         !h.causerEntity.player.friendly,
     )
     .map((h): [number, number] => [h.t, h.t])
-  for (const c of controlOn(world, p, t0, died, gd, NO_MOUNT_CC)) busy.push([c.t, c.end])
+  for (const c of controlOn(world, p, t0, end, gd, NO_MOUNT_CC)) busy.push([c.t, Math.min(c.end, end)])
   busy.sort((a, b) => a[0] - b[0])
   // no hit of theirs seen on them before the death: what took them is not seen
   if (!busy.length) return { fate: 'unseen' }
-  // the stretches between their hits (the last one up to the death is no free time: the death is their damage)
+  // the stretches between their hits (the last one up to the death or knockdown is no free time: it is their damage);
+  // a blow landing just after the event closes its stretch at the event
   let from = t0
   let longest = 0
   for (const [a, b] of busy) {
-    longest = Math.max(longest, a - from)
+    longest = Math.max(longest, Math.min(a, end) - from)
     from = Math.max(from, b)
   }
   return longest >= RETREAT_FREE_MS ? { fate: 'chased', freeS: Math.round(longest / 1000) } : { fate: 'held' }

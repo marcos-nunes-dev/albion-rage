@@ -131,4 +131,21 @@ describe('a mounted retreat', () => {
     const w2 = world([...off, ['Player9', 125_000, 150_000]], [...pressure, ['Player8', 130_000]], [['Player8', 140_000]])
     expect(run(w2)[0]?.left.map((x) => x.name)).toEqual(['Player8'])
   })
+
+  // review 2026-12-25 (A4-5): the time on the ground after a knockdown read as "livre N s" (a knockdown did not end it, as
+  // a death does), and the blow that kills, a tick after the death event, was left out of what held them
+  it('a knockdown ends the time on foot as a death does; the killing blow just after the death counts', () => {
+    // Player8 hit every 2 s from 100 s, knocked down at 109 s, executed at 125 s: on the ground, never free
+    const hits: [string, number][] = [
+      ...pressure,
+      ...[100_500, 102_500, 104_500, 106_500, 108_500].map((t): [string, number] => ['Player8', t]),
+    ]
+    const down = world(rides, [...hits, ['Player8', 125_100]], [['Player8', 125_000]])
+    ;(down.marks as unknown[]).push({ type: 'knockdown', t: 109_000, victim: { kind: 'player', player: ours[7] }, victimName: 'Player8' })
+    down.marks.sort((a, b) => a.t - b.t)
+    expect(run(down)[0]?.left.map((x) => [x.name, x.fate])).toEqual([['Player8', 'held']])
+    // Player8 free from 100 s, only the killing blow seen (0.1 s after the death event): free, then hunted
+    const blow = world(rides, [...pressure, ['Player8', 120_100]], [['Player8', 120_000]])
+    expect(run(blow)[0]?.left).toMatchObject([{ name: 'Player8', fate: 'chased', freeS: 20 }])
+  })
 })

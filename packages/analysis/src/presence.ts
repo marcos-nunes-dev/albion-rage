@@ -7,6 +7,9 @@ import type { GameData } from '@ang/game-data'
 import { lowerBound } from './util'
 import { backAfterDeath, type Cast, isBackToHuman, type Player, RESPAWN_CAST, type World } from './world'
 
+/** The killing blow's hit arrives just after the death event (~0.1 s): hits up to this long after it count. */
+export const KILLING_BLOW_MS = 1000
+
 /** A stretch of time (ms on the battle clock, or seconds on a report's). */
 export type Span = [number, number]
 

@@ -34,7 +34,19 @@ import { onlyBoostsCooldowns } from './cooldown'
 import { damageDownAt, fightDamageCut } from './damage-down'
 import { NO_DATA, NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
 import { ccHolds, type PlayerMetrics } from './metrics'
-import { covered, formSpans, intersect, merge, type Span, seenTime, shareOf, sightSpans, subtract, total } from './presence'
+import {
+  covered,
+  formSpans,
+  intersect,
+  KILLING_BLOW_MS,
+  merge,
+  type Span,
+  seenTime,
+  shareOf,
+  sightSpans,
+  subtract,
+  total,
+} from './presence'
 import { type FeatEvent, featEvents, type PlayerFeats, playerFeats } from './side-feats'
 import { consumableUse, effectiveHeal, isHealthPotion, LOW_HP } from './util'
 import { dropSpells, isDropSpell, type Player, type World } from './world'
@@ -64,8 +76,6 @@ const POTION_REACTION_MS = 5000
 /** Low health with a death this soon after it (ms) leaves no time to drink. */
 const LOW_HP_REACT_MS = 1500
 const ASSIST_MS = KILL_ASSIST_S * 1000
-/** The killing blow's hit arrives just after the death event (~0.1 s): hits up to this long after it count. */
-const KILLING_BLOW_MS = 1000
 /** How far back a death looks for the player's last high health. */
 const FALL_LOOKBACK_MS = 20_000
 /** Crowd control over this share of the fall to a death (or, with no high health seen, in its last seconds): nothing could be pressed. */
