@@ -730,21 +730,37 @@ export async function purgeRecordings(db: SupabaseClient, batch = 100): Promise<
   if (error) throw new Error(error.message)
   const rows = (data ?? []) as { id: string; storage_path: string; session_id: string; user_id: string }[]
   if (!rows.length) return 0
-  // only files in the row's own folder (a row never names another user's file)
-  const paths = rows.filter(inOwnFolder).map((r) => r.storage_path)
-  if (paths.length) {
-    const { error: removeError } = await db.storage.from('recordings').remove(paths)
-    if (removeError) throw new Error(removeError.message)
-  }
-  const { error: markError } = await db
+  // marked first, and only the rows still past the retention and not purged: a file uploaded again since
+  // the read (a new uploaded_at) is a new file, neither marked nor removed
+  const { data: marked, error: markError } = await db
     .from('recordings')
     .update({ purged_at: new Date().toISOString() })
     .in(
       'id',
       rows.map((r) => r.id),
     )
+    .lt('uploaded_at', before)
+    .is('purged_at', null)
+    .select('id, storage_path, session_id, user_id')
   if (markError) throw new Error(markError.message)
-  return rows.length
+  const gone = (marked ?? []) as typeof rows
+  // only files in the row's own folder (a row never names another user's file)
+  const paths = gone.filter(inOwnFolder).map((r) => r.storage_path)
+  if (paths.length) {
+    const { error: removeError } = await db.storage.from('recordings').remove(paths)
+    if (removeError) {
+      // the files stayed: their rows are unmarked, purged again on the next pass (best effort)
+      await db
+        .from('recordings')
+        .update({ purged_at: null })
+        .in(
+          'id',
+          gone.map((r) => r.id),
+        )
+      throw new Error(removeError.message)
+    }
+  }
+  return gone.length
 }
 
 /**
