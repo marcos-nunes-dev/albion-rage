@@ -2,44 +2,28 @@
 // It runs in the script's one scope, after the parts before it (client.ts lists the order). Plain JavaScript
 // in a string: no backticks.
 
-export const OVERVIEW_MATCHUP_JS = String.raw`
-  // the matchup of the stretch: who was there, by alliance (same layout as the page's first draw)
-  // the ones most in the fight first (damage dealt and taken against the other side, healing; html.ts alliancesOf)
-  // each guild: [name, players, involvement]
-  function alliancesOf(list) {
-    const groups = new Map(), weight = new Map();
-    for (const p of list) {
-      const guilds = groups.get(p.alliance || '') || new Map();
-      const name = p.guild || L('(sem guilda)');
-      const m = p.m || p.metrics || {};
-      const w = (m.damageToPlayers || 0) + (m.damageFromOpponents || 0) + (m.healing || 0);
-      const g = guilds.get(name) || [name, 0, 0];
-      g[1]++;
-      g[2] += w;
-      guilds.set(name, g);
-      groups.set(p.alliance || '', guilds);
-      weight.set(p.alliance || '', (weight.get(p.alliance || '') || 0) + w);
-    }
-    return [...groups].map((g) => ({ alliance: g[0], players: [...g[1].values()].reduce((a, b) => a + b[1], 0), weight: weight.get(g[0]) || 0, guilds: [...g[1].values()].sort((a, b) => b[1] - a[1]) }))
-      .sort((a, b) => Number(a.alliance === '') - Number(b.alliance === '') || b.weight - a.weight || b.players - a.players);
-  }
+import { alliancesIn, involvement, sideNameIn } from '@ang/analysis'
+
+// the analysis' own grouping and side name (side-names.ts), their source put in the script: never rewritten here
+const SIDE_NAMES_JS = `
+  const involvement = (${involvement.toString()});
+  const alliancesIn = (${alliancesIn.toString()});
+  const sideNameIn = (${sideNameIn.toString()});
+`
+
+export const OVERVIEW_MATCHUP_JS =
+  SIDE_NAMES_JS +
+  String.raw`
+  // the matchup of the stretch: who was there, by alliance (same layout as the page's first draw), the ones most
+  // in the fight first (analysis side-names.ts alliancesOf); a stretch's players carry their numbers in m
   // an alliance with less than this share of its side's fighting is a third party: not in the side's name
   // (analysis side-names.ts: the same rule and constants as the header's first draw)
   const NAME_SHARE = data.nameShare;
   const GUILDS_SHOWN = data.guildsShown;
+  const alliancesOf = (list) => alliancesIn(list, L('(sem guilda)'), (p) => involvement(p.m || p.metrics || {}));
   // a side's name (analysis side-names.ts sideNameOf): the alliances and the guilds without one that fought,
   // the one most in it first; players without a guild only when nobody else could; nothing measured, the alliances
-  function sideNameOf(alliances) {
-    const total = alliances.reduce((n, a) => n + a.weight, 0);
-    if (!total) {
-      const named = alliances.filter((a) => a.alliance);
-      return named.length ? named.map((a) => a.alliance) : (alliances[0] ? alliances[0].guilds.map((g) => g[0]) : []);
-    }
-    const units = alliances.flatMap((a) => (a.alliance ? [{ name: a.alliance, players: a.players, weight: a.weight }] : a.guilds.map((g) => ({ name: g[0], players: g[1], weight: g[2] }))))
-      .sort((a, b) => b.weight - a.weight || b.players - a.players);
-    const guilded = units.filter((u) => u.name !== L('(sem guilda)'));
-    return (guilded.length ? guilded : units).filter((u, i) => i === 0 || u.weight >= total * NAME_SHARE).map((u) => u.name);
-  }
+  const sideNameOf = (alliances) => sideNameIn(alliances, L('(sem guilda)'), NAME_SHARE);
   // a side's name in the stretch shown: the analysis' own for the whole fight (sideNamesOf), else recounted
   // the same way from the stretch's players
   function sideWords(battle, range, list, friendly) {
@@ -54,7 +38,7 @@ export const OVERVIEW_MATCHUP_JS = String.raw`
     const title = sideWords(battle, range, list, friendly);
     const shown = title.slice(0, 3);
     const groups = alliances.map((a) => '<span class="ally">' + (a.alliance ? '<b>' + h(a.alliance) + '</b>' : ('<b class="dim">' + L('sem aliança') + '</b>'))
-      + a.guilds.slice(0, GUILDS_SHOWN).map((g) => '<span class="guild-chip">' + h(g[0]) + '<span class="guild-n">' + g[1] + '</span></span>').join('')
+      + a.guilds.slice(0, GUILDS_SHOWN).map((g) => '<span class="guild-chip">' + h(g.name) + '<span class="guild-n">' + g.players + '</span></span>').join('')
       + (a.guilds.length > GUILDS_SHOWN ? '<span class="guild-more">+' + (a.guilds.length - GUILDS_SHOWN) + '</span>' : '') + '</span>').join('');
     const single = alliances.length === 1 && !named && alliances[0].guilds.length <= 1;
     const sideTip = friendly

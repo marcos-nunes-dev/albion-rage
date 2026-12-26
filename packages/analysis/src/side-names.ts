@@ -24,13 +24,24 @@ export interface AllianceGroup {
 }
 
 /** One side's alliances, each with its guilds, the ones most in the fight first (guilds without an alliance last). */
-export function alliancesOf(list: readonly Pick<PlayerReport, 'alliance' | 'guild' | 'metrics'>[]): AllianceGroup[] {
+export const alliancesOf = (list: readonly Pick<PlayerReport, 'alliance' | 'guild' | 'metrics'>[]): AllianceGroup[] =>
+  alliancesIn(list, NO_GUILD, (p) => involvement(p.metrics))
+
+/**
+ * alliancesOf with what it reads passed in: the guildless' name and each player's involvement. Self-contained (no
+ * name from outside it): the report's page script carries its source to regroup a stretch (client/overview/matchup.ts).
+ */
+export function alliancesIn<P extends { alliance?: string; guild?: string }>(
+  list: readonly P[],
+  noGuild: string,
+  weightOf: (p: P) => number,
+): AllianceGroup[] {
   const groups = new Map<string, { weight: number; guilds: Map<string, { players: number; weight: number }> }>()
   for (const p of list) {
     const alliance = p.alliance || ''
-    const guild = p.guild || NO_GUILD
+    const guild = p.guild || noGuild
     const g = groups.get(alliance) ?? { weight: 0, guilds: new Map<string, { players: number; weight: number }>() }
-    const w = involvement(p.metrics)
+    const w = weightOf(p)
     const gg = g.guilds.get(guild) ?? { players: 0, weight: 0 }
     gg.players++
     gg.weight += w
@@ -53,7 +64,10 @@ export function alliancesOf(list: readonly Pick<PlayerReport, 'alliance' | 'guil
  * fighting; a third party passing by stays out), the one most in it first. Players without a guild name a side
  * only when nobody else could. Nothing measured (no metrics): its alliances, else the biggest group's guilds.
  */
-export function sideNameOf(alliances: AllianceGroup[]): string[] {
+export const sideNameOf = (alliances: AllianceGroup[]): string[] => sideNameIn(alliances, NO_GUILD, NAME_SHARE)
+
+/** sideNameOf with the guildless' name and the third party's share passed in: self-contained, like alliancesIn. */
+export function sideNameIn(alliances: AllianceGroup[], noGuild: string, nameShare: number): string[] {
   const total = alliances.reduce((n, a) => n + a.weight, 0)
   if (!total) {
     const named = alliances.filter((a) => a.alliance)
@@ -62,8 +76,8 @@ export function sideNameOf(alliances: AllianceGroup[]): string[] {
   const units = alliances
     .flatMap((a) => (a.alliance ? [{ name: a.alliance, players: a.players, weight: a.weight }] : a.guilds))
     .sort((a, b) => b.weight - a.weight || b.players - a.players)
-  const guilded = units.filter((u) => u.name !== NO_GUILD)
-  return (guilded.length ? guilded : units).filter((u, i) => i === 0 || u.weight >= total * NAME_SHARE).map((u) => u.name)
+  const guilded = units.filter((u) => u.name !== noGuild)
+  return (guilded.length ? guilded : units).filter((u, i) => i === 0 || u.weight >= total * nameShare).map((u) => u.name)
 }
 
 /** Each side's name (its words, most in the fight first): the header's and the page title's. */

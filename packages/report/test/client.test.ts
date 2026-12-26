@@ -1,10 +1,11 @@
-import { damageLostIn, fightClock, MAX_LOST_SHARE } from '@ang/analysis'
+import { alliancesIn, damageLostIn, fightClock, MAX_LOST_SHARE, sideNameIn } from '@ang/analysis'
 import { duration } from '@ang/i18n/web'
 import { parse } from 'acorn'
 import { describe, expect, it } from 'vitest'
 import { CLIENT_JS } from '../src/client'
 import { CORE_JS } from '../src/client/core'
 import { OVERVIEW_DUEL_JS } from '../src/client/overview/duel'
+import { OVERVIEW_MATCHUP_JS } from '../src/client/overview/matchup'
 
 type Node = { type: string; [k: string]: unknown }
 
@@ -94,5 +95,13 @@ describe('the report page script', () => {
     }
     expect(got.fightClock(119.6)).toBe('1:59')
     expect(got.duration(119.6)).toBe('2m00s')
+  })
+
+  // review 2026-12-25 (A4-2): the matchup's alliances and side name were copied by hand from side-names.ts; the script
+  // carries the analysis' own source and no second grouping
+  it("regroups a stretch's sides with the analysis' own alliancesIn and sideNameIn", () => {
+    expect(OVERVIEW_MATCHUP_JS).not.toMatch(/function (alliancesOf|sideNameOf)\b/)
+    expect(OVERVIEW_MATCHUP_JS).toContain(alliancesIn.toString())
+    expect(OVERVIEW_MATCHUP_JS).toContain(sideNameIn.toString())
   })
 })
