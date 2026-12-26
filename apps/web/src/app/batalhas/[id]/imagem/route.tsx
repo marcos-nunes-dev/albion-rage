@@ -5,10 +5,12 @@
 
 import { BATTLE_MOUNT, fightClock, NO_GUILD, type PublicBattleSummary, ROLE_PLURAL, WEAPON_ROLES } from '@ang/analysis'
 import { guildLabel, type Lang, localizeText, parseLang, translator } from '@ang/i18n'
+import { englishItem } from '@ang/report'
 import { ImageResponse } from 'next/og'
 import type { ReactNode } from 'react'
 import { resolveBattleId } from '../../../../lib/battles'
 import { must } from '../../../../lib/db'
+import { englishNames } from '../../../../lib/game-names'
 import { AREAS, type AreaSlug, isAreaSlug, isProtected } from '../../../../lib/links'
 import { C, clip, keepImage, keptImage, OG_SIZE, OgFrame, pngResponse, Table } from '../../../../lib/og-card'
 import { ogFonts } from '../../../../lib/og-fonts'
@@ -240,7 +242,11 @@ function PlayerCard({ p, icon, t, lang }: { p: OgPlayer; icon: string | null; t:
           <div style={{ display: 'flex', width: 170, height: 170, borderRadius: 20, background: C.bg }} />
         )}
         <span style={{ display: 'flex', marginTop: 6, fontSize: 20, color: C.text2 }}>
-          {clip(p.weapon ?? (p.weaponRole ? localizeText(lang, p.weaponRole) : ''), 22)}
+          {clip(
+            (p.weapon && lang === 'en' && p.weaponId ? (englishItem(p.weaponId, englishNames().items) ?? p.weapon) : p.weapon) ??
+              (p.weaponRole ? localizeText(lang, p.weaponRole) : ''),
+            22,
+          )}
         </span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>

@@ -59,7 +59,33 @@ type Fall = {
 }
 type Phase = {
   kind: 'attack' | 'defense' | 'counter' | 'trade'
-  attack: { followUp: { kills: number } } | null
+  t: number
+  few?: boolean
+  attack: {
+    otherGroup?: boolean
+    burst?: boolean
+    followUp: { kills: number; falls?: { name: string; type: 'death' | 'knockdown'; offsetMs: number }[] }
+  } | null
+}
+
+/**
+ * The enemies killed within 5 s of OUR drops (the ones dropsOf counts: never another group's drop, a burst or a few),
+ * each death once: two drops' windows overlap and the same death was counted in both (2026-12-25 review: 52 "abates
+ * até 5 s depois" in a fight of 38 kills). Older reports without the falls: their count, never past our kills.
+ */
+export function dropKills(phases: readonly Phase[], ourKills: number): number {
+  const seen = new Set<string>()
+  let older = 0
+  for (const p of phases) {
+    const a = p.attack
+    if (!a || p.few || a.otherGroup || a.burst) continue
+    if (!a.followUp.falls) {
+      older += a.followUp.kills
+      continue
+    }
+    for (const f of a.followUp.falls) if (f.type === 'death') seen.add(`${f.name}|${Math.round((p.t + f.offsetMs) / 1000)}`)
+  }
+  return Math.min(ourKills, seen.size + older)
 }
 
 /** What the preview needs of a fight's report. */
@@ -112,7 +138,7 @@ export function ogSummary(fight: Fight): OgSummary {
       attacks: d.drops,
       good: d.good,
       graded: d.graded,
-      kills: phases.reduce((n, p) => n + (p.attack?.followUp.kills ?? 0), 0),
+      kills: dropKills(phases, scoreOf(fight).kills),
       defenses: count('defense'),
       counters: count('counter'),
       trades: count('trade'),

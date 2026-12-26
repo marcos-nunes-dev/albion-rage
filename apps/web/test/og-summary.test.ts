@@ -1,6 +1,6 @@
 import type { BattleReport } from '@ang/analysis'
 import { describe, expect, it } from 'vitest'
-import { ogSummary } from '../src/lib/og-summary'
+import { dropKills, ogSummary } from '../src/lib/og-summary'
 
 type Fight = BattleReport['battles'][number]
 
@@ -99,5 +99,35 @@ describe("a battle link's preview: what it keeps of the report", () => {
   it('an older report without deaths or engagements draws neither', () => {
     const bare = ogSummary({ players: [] } as unknown as Fight)
     expect(bare).toEqual({ players: [], falls: null, drops: null })
+  })
+})
+
+// 2026-12-25 review: two drops' 5 s windows overlap and the same death was counted in both, another group's drop
+// too: 52 "abates até 5 s depois" in a fight of 38 kills
+describe('the kills after our drops on the preview', () => {
+  const drop = (t: number, falls: [string, number][], extra: Record<string, unknown> = {}) =>
+    ({
+      kind: 'attack' as const,
+      t,
+      attack: {
+        followUp: { kills: falls.length, falls: falls.map(([name, offsetMs]) => ({ name, type: 'death' as const, offsetMs })) },
+        ...extra,
+      },
+    }) as never
+  it('each death once, only our drops, never past our kills', () => {
+    const phases = [
+      drop(10_000, [
+        ['Foe1', 2000],
+        ['Foe2', 3000],
+      ]),
+      // overlapping: Foe2 again (the same moment), Foe3
+      drop(12_000, [
+        ['Foe2', 1000],
+        ['Foe3', 2000],
+      ]),
+      drop(30_000, [['Foe4', 1000]], { otherGroup: true }),
+    ]
+    expect(dropKills(phases, 99)).toBe(3)
+    expect(dropKills(phases, 2)).toBe(2)
   })
 })
