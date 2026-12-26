@@ -127,7 +127,7 @@ A pnpm monorepo in TypeScript. The packages do no I/O, so they run the same in t
 | `packages/i18n` | `@ang/i18n` | Portuguese/English dictionaries for the app, site and report |
 | `packages/brand` | `@ang/brand` | brand: colors, fonts, logo, animations |
 | `apps/cli` | `@ang/cli` | `analyze` · `validate` · `segment` · `discover` · `demo` |
-| `apps/recorder` | `@ang/recorder` | desktop app (Electron): continuous capture, login, recorded fights, sending, updates |
+| `apps/recorder` | `@ang/recorder` | desktop app (Electron): continuous capture, login, recorded fights, sending, updates, start with Windows, and "Playing Albion Rage" on Discord while it records (Rich Presence through the Discord client's local pipe on the PC, nothing goes to our server; on by default, off in Configs) |
 | `apps/worker` | `@ang/worker` | server-side analyzer: recordings of each sent fight -> report and battles |
 | `apps/web` | `@ang/web` | public website (Next.js): recent battles, each fight's report, download |
 | `configs/comps` | | the automatic comp and the old ones (old sessions and the CLI's `--comp`) |
