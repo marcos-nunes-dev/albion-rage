@@ -163,12 +163,18 @@ export async function linkBattles(
   // battles this session was in before, and its lines in each: their line must lose it if the session moved,
   // and only a battle whose lines changed is marked changed
   const before = await linkLines(db, sessionId)
-  const { error: clearError } = await db.from('battle_sessions').delete().eq('session_id', sessionId)
+  const toLink = fightsToLink(report.battles)
+  // only the lines of fights it no longer links go first; the others are replaced in place by link_fight (an
+  // upsert): clearing them all left the session out of its battles while it linked, so another session's
+  // link_fight did not see it (a second battle of the same fight) and unlistOrphans took its battles off the list
+  const stale = db.from('battle_sessions').delete().eq('session_id', sessionId)
+  const { error: clearError } = await (toLink.length ? stale.not('battle_index', 'in', `(${toLink.join(',')})`) : stale)
   if (clearError) throw new Error(clearError.message)
   const touched: string[] = []
   const byIndex = new Map<number, string>()
+  const unlinked: number[] = []
   const mine = [...before.keys()]
-  for (const index of fightsToLink(report.battles)) {
+  for (const index of toLink) {
     const b = report.battles[index] as BattleReport['battles'][number]
     // Overlapping fighting (2 min apart at most), the same server when both are known (a part saved
     // mid-map may lack it), and the same map, or 5+ of the same players when one side does not know its
@@ -193,7 +199,12 @@ export async function linkBattles(
     if (battleId) {
       if (!touched.includes(battleId as string)) touched.push(battleId as string)
       byIndex.set(index, battleId as string)
-    }
+    } else unlinked.push(index)
+  }
+  // a fight link_fight gave no battle keeps no line: its old one (in the battle it was in) goes now
+  if (unlinked.length) {
+    const { error: pruneError } = await db.from('battle_sessions').delete().eq('session_id', sessionId).in('battle_index', unlinked)
+    if (pruneError) throw new Error(pruneError.message)
   }
   const previous = new Set(before.keys())
   // what the links are now, as the database keeps them (a line compared as stored, never as sent)
@@ -243,12 +254,12 @@ export async function linkBattles(
     if (confirmedError) throw new Error(confirmedError.message)
     for (const c of confirmed ?? []) await markRecheck(db, c as { id: string; verification: Verification | null; verify_at: string | null })
   }
-  // the links were cleared above and made again: the orphan sweep (another loop, unlistOrphans) may have
-  // unlisted a battle in between, and nothing lists it again (a 107-player fight stayed off the list after a
-  // re-analysis, 2026-12-05). Back on it: a confirmed one the killboard found relevant, and an unconfirmed
-  // one whose checks still run (verify_at set; the killboard unlists only when it gives up, and clears
-  // verify_at then). The clear stays: link_fight scores a fight against the battles' stored lines, this
-  // session's old ones included, so a line left in place until its upsert would match itself.
+  // a second guard: the lines are replaced in place now (link_fight's upsert; its scoring skips this session's
+  // own lines, so the old one never matches itself), but the orphan sweep (another loop, unlistOrphans) may
+  // still have unlisted a battle this session just came into or came back to, and nothing lists it again (a
+  // 107-player fight stayed off the list after a re-analysis, 2026-12-05). Back on it: a confirmed one the
+  // killboard found relevant, and an unconfirmed one whose checks still run (verify_at set; the killboard
+  // unlists only when it gives up, and clears verify_at then).
   if (touched.length) {
     ok(
       await db
