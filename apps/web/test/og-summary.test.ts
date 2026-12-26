@@ -127,7 +127,7 @@ describe('the kills after our drops on the preview', () => {
       ]),
       drop(30_000, [['Foe4', 1000]], { otherGroup: true }),
       // a few (a solo bomb of another front): no drop, its kill not counted
-      { ...drop(40_000, [['Foe5', 1000]]), few: true } as never,
+      { ...(drop(40_000, [['Foe5', 1000]]) as object), few: true } as never,
     ]
     expect(dropKills(phases, 99)).toBe(4)
     expect(dropKills(phases, 2)).toBe(2)
