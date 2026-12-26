@@ -1,8 +1,9 @@
-// The reports' files as downloaded (gzipped bytes), kept by their version: the parsed reports are kept a
-// short while only (stored-reports.ts, tens of MB each), and every miss there downloaded the whole file
-// again (the free plan's egress: a big fight's report is MBs gzipped, read by every panel and by each
-// multi-fight page twice). A version's file never changes once its row names it (report_at, the session's
-// generated_at), so these bytes are good for as long as they are kept: a miss costs a gunzip and a parse.
+// The reports' files as downloaded (compressed bytes, gzip or brotli: @ang/server/reports), kept by their
+// version: the parsed reports are kept a short while only (stored-reports.ts, tens of MB each), and every
+// miss there downloaded the whole file again (the free plan's egress: a big fight's report is MBs
+// compressed, read by every panel and by each multi-fight page twice). A version's file never changes once
+// its row names it (report_at, the session's generated_at), so these bytes are good for as long as they
+// are kept: a miss costs an inflate and a parse.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 
