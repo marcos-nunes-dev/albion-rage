@@ -19,7 +19,7 @@ since, and the next step for each symptom, already designed, so it can be built 
 | Two renders at once | `RENDER_SLOTS` in `apps/web/src/lib/report-response.ts` | The site renders at most 2 report pages at a time, the rest in line; compression off its main thread. |
 | One cache per process | `globalThis` in `report-response.ts`, `stored-reports.ts` | Next bundles each route apart; the caches are shared by the page and its tabs. |
 | Unknown panels refused | `panelShape` / `panelInShape` (`@ang/report`), `knownShape` (web) | A card or a player a report version does not have is refused without downloading and parsing the report again. |
-| Partial reading labeled | `partialNotice` / `staleNotice` (`apps/web/src/lib/stale.ts`) | While the battle changed since its report, the line above the report (and atop its AI document) says the numbers may change; not once its rebuild gave up. |
+| Partial reading labeled | `partialNotice` / `staleNotice` (`apps/web/src/lib/stale.ts`) | While the battle changed since its report, the line above the report (and atop its AI document) says the numbers may change; not once its rebuild gave up (3 tries) or the watchdog parked it (`parked_at`, `gaveUp`), and a report of an older analysis version then says its update failed instead of "in a few minutes". |
 | Measures | web heartbeat `loop_lag_*`, `render_queue`; `report_render.queued_ms` | The "site is slow" is visible in `/saude`. |
 
 ## Next steps, by symptom

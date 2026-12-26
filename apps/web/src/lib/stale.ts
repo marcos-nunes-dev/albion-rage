@@ -25,10 +25,11 @@ export function olderVersion(a: string, b: string): boolean {
 
 /**
  * The line above a battle's report when it does not have the current analysis: being rebuilt (its files
- * are still there: 7 days, see apps/worker RETAIN_MS) or for good (they are gone); or its last rebuild
- * failed; or more recordings came in since it was built (dirty_since: the next build waits for them to stop
- * coming, worker claim_battle_rebuild). Null when it is current. Its text is part of the page's cache key:
- * it never counts the recordings, or every one that came in would render the page again.
+ * are still there: 7 days, see apps/worker RETAIN_MS) or for good (they are gone); its rebuild stopped
+ * (gaveUp: never "in a few minutes" then); or its last rebuild failed; or more recordings came in since it
+ * was built (dirty_since: the next build waits for them to stop coming, worker claim_battle_rebuild). Null
+ * when it is current. Its text is part of the page's cache key: it never counts the recordings, or every
+ * one that came in would render the page again.
  */
 export function staleNotice(
   battle: { report_version: string | null; report_error: string | null; created_at: string } & Changing,
@@ -39,6 +40,9 @@ export function staleNotice(
   if (battle.report_version && olderVersion(battle.report_version, current)) {
     const created = Date.parse(battle.created_at)
     const rebuildable = created > now - 7 * DAY && (created > now - DAY || created >= RETAIN_FROM)
+    // a rebuild that stopped is not coming (3 failed tries: not until a session joins or leaves; parked by
+    // the watchdog: not at all, claim_battle_rebuild), so no promise of minutes
+    if (rebuildable && gaveUp(battle)) return t('A última atualização desta batalha falhou: o relatório pode estar desatualizado.')
     return rebuildable
       ? t('Esta batalha está sendo refeita com a versão mais nova da análise: atualize a página em alguns minutos.')
       : t(
@@ -51,20 +55,27 @@ export function staleNotice(
   return null
 }
 
-/** A battle's change mark and its tries (claim_battle_rebuild gives up after 3). */
+/** A battle's change mark, its tries (claim_battle_rebuild gives up after 3) and the watchdog's park. */
 export interface Changing {
   dirty_since?: string | null
   attempts?: number | null
+  /** The watchdog stopped a build of it (worker watchdog.ts): never claimed again while set. */
+  parked_at?: string | null
+}
+
+/** Its rebuild stopped: 3 tries spent, or parked by the watchdog (claim_battle_rebuild claims neither). */
+export function gaveUp(battle: Changing): boolean {
+  return !!battle.parked_at || (battle.attempts ?? 0) >= 3
 }
 
 /**
  * A partial reading is labeled, never hidden (a caller may hold a player to a number that will change): a
  * session joined, left or was analyzed again since the report was built, and the next build waits for them
- * to be quiet. Not said once its rebuild gave up (it would say "in a few minutes" for good). Shown above the
+ * to be quiet. Not said once its rebuild gave up or was parked (it would say "in a few minutes" for good). Shown above the
  * report and atop its AI document; never counts the recordings (the page's text is part of its cache key).
  */
 export function partialNotice(battle: Changing, t: (s: string) => string): string | null {
-  if (!battle.dirty_since || (battle.attempts ?? 0) >= 3) return null
+  if (!battle.dirty_since || gaveUp(battle)) return null
   return t(
     'Esta luta mudou depois deste relatório (chegou ou saiu uma gravação): os números podem mudar. Atualize a página em alguns minutos.',
   )

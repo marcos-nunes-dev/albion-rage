@@ -36,7 +36,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     await publicClient()
       .from('battles')
       .select(
-        'summary, verified_at, verify_at, report_at, has_report, report_stored, sides, report_version, report_error, created_at, dirty_since, attempts',
+        'summary, verified_at, verify_at, report_at, has_report, report_stored, sides, report_version, report_error, created_at, dirty_since, attempts, parked_at',
       )
       .eq('id', id)
       .maybeSingle(),
