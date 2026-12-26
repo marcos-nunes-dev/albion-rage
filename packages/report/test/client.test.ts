@@ -118,4 +118,11 @@ describe('the report page script', () => {
     expect(CLIENT_JS).toContain('x.peers && x.peers.n >= PB_RULES.peersMin')
     expect(CLIENT_JS).toContain('peersMin: data.peersMin')
   })
+
+  // review 2026-12-25 (A4-9): the tour's rhythm step said nothing of the mounted retreat's dashed line
+  it("the tour's rhythm step names the mounted retreat's dashed line, when the fight has one", () => {
+    expect(CLIENT_JS).toContain(
+      "data.battles.some((b) => b.retreats && b.retreats.length) ? ' ' + L('A linha tracejada é uma retirada montada nossa",
+    )
+  })
 })

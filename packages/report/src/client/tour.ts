@@ -42,7 +42,9 @@ export const TOUR_JS = String.raw`
           + '<li>' + L('<b>Misto</b>: parte do grupo jogou na contagem e parte no brawl. Aparece a aba <b>Configuração</b> para dizer quem jogou em cada estilo.') + '</li></ul>'
           + L('Se o palpite estiver errado, clique no certo. Isso só muda o que você vê: não apaga nem estraga nada.') } : null,
       { el: one('.panel.rhythm'), keep: 'bottom', title: L('O ritmo da luta também é um filtro'),
-        body: L('O gráfico mostra a luta do começo ao fim: para cima, o dano que causamos; para baixo, o que levamos. Em cima ficam os drops e engages, os inimigos abatidos (●) e os aliados mortos (✕).') + '<br><br>'
+        body: L('O gráfico mostra a luta do começo ao fim: para cima, o dano que causamos; para baixo, o que levamos. Em cima ficam os drops e engages, os inimigos abatidos (●) e os aliados mortos (✕).')
+          // our mounted retreats (analysis retreats.ts): only drawn when one of ours stayed on foot and died after one
+          + (data.battles.some((b) => b.retreats && b.retreats.length) ? ' ' + L('A linha tracejada é uma retirada montada nossa; o balão diz quem ficou a pé e morreu depois, e o que o dado mostra até a queda. É fato, não erro.') : '') + '<br><br>'
           + L('<b>Arraste as pontas da barrinha embaixo do gráfico</b> para escolher só um pedaço da luta (por exemplo, só a primeira briga). <b>Tudo o que está abaixo do gráfico</b> passa a contar só esse pedaço. Para voltar, clique em <b>ver a luta inteira</b>.') },
       { el: one('.tabs'), tab: true, title: L('As abas'), before: () => openTab('overview'),
         body: L('Daqui para baixo, cada aba mostra a luta por um ângulo diferente. Vamos passar por elas.') },

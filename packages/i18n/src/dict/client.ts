@@ -317,6 +317,8 @@ export const CLIENT: Record<string, string> = {
     "Time Freeze leaves the target {word}: no walking, no skills, no damage taken, and a cleanse doesn't remove it.",
   'caiu {s} s depois': 'fell {s} s later',
   'Retirada montada': 'Mounted retreat',
+  'A linha tracejada é uma retirada montada nossa; o balão diz quem ficou a pé e morreu depois, e o que o dado mostra até a queda. É fato, não erro.':
+    'The dashed line is a mounted retreat of ours; its tooltip says who stayed on foot and died after it, and what the data shows up to the fall. A fact, not a mistake.',
   '{n} de {m} montaram juntos': '{n} of {m} mounted together',
   'Ficaram a pé e morreram depois:': 'Stayed on foot and died after it:',
   'a pé, {s} s depois da retirada das {c}': 'on foot, {s} s after the retreat at {c}',
