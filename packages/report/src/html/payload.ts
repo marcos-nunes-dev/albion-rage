@@ -54,6 +54,7 @@ import {
   EFFECT_LABELS,
   ERROR_SEVERITY,
   KIND,
+  retreatFateText,
   STATUS,
   statusOf,
   type Tone,
@@ -333,7 +334,8 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
         ...r,
         sec: r.offsetMs / 1000,
         clock: clock(r.at),
-        left: r.left.map((x) => ({ ...x, sec: x.offsetMs / 1000 })),
+        // what the data shows of each one, in the reader's words (labels.ts retreatFateText)
+        left: r.left.map((x) => ({ ...x, sec: x.offsetMs / 1000, why: retreatFateText(L, x) })),
       })),
       // the whole fight's score (analysis totals.ts); a stretch or one group of theirs is counted from the falls
       score: scoreOf(b),

@@ -1,6 +1,6 @@
 // What the report calls each status and phase kind, for the page (html.ts), its script (client.ts)
 // and the CLI: one place, so the three never disagree.
-import { type AttackStatus, type DefenseStatus, NOT_GRADED } from '@ang/analysis'
+import { type AttackStatus, type DefenseStatus, NOT_GRADED, type RetreatFate } from '@ang/analysis'
 
 export type Tone = 'good' | 'warn' | 'bad' | 'neutral' | 'accent'
 
@@ -50,6 +50,24 @@ export const excusedLabels = (L: (key: string) => string): string =>
     .filter((k) => k !== 'anchor' && k !== 'calm' && k in STATUS)
     .map((k) => L(STATUS[k as AttackStatus].label))
     .join(', ')
+
+/**
+ * What the data shows of one of ours who stayed on foot after a mounted retreat and died (analysis retreats.ts), its
+ * words for the /ia and the rhythm chart (the payload sends them ready). `unseen` is never listed since 2026-12-25;
+ * its words stay for the reports made before.
+ */
+export const RETREAT_FATE_TEXT: Record<RetreatFate, string> = {
+  held: 'sob dano ou CC até cair',
+  chased: 'livre {f} s a pé, depois caçado até cair',
+  dismounted: 'montou e estava a pé de novo',
+  unseen: 'fora da vista de quem gravava',
+}
+
+/** A fate in the reader's language; one this code does not know (a newer report, a forged one): nothing said. */
+export const retreatFateText = (
+  L: (key: string, vars?: Record<string, string | number>) => string,
+  x: { fate: string; freeS?: number },
+): string => (Object.hasOwn(RETREAT_FATE_TEXT, x.fate) ? L(RETREAT_FATE_TEXT[x.fate as RetreatFate], { f: x.freeS ?? 0 }) : '')
 
 export const statusOf = (status: string) => STATUS[status as AttackStatus] ?? { label: status, tone: 'neutral' as Tone, severity: 0 }
 

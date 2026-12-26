@@ -28,7 +28,6 @@ import {
   RETREAT_FREE_MS,
   RETREAT_SHARE,
   RETREAT_WINDOW_MS,
-  type RetreatFate,
   recordersOf,
   SEEN_PARTIAL,
   SEEN_WELL,
@@ -42,7 +41,7 @@ import {
 import { type Lang, LOCALE, localize, t } from '@ang/i18n'
 import { clock as clockOf, date as dateOf } from './format'
 import { englishItem, englishSpells, type ReportNames } from './html'
-import { attackStatusOf, defenseStatusOf, ERROR_SEVERITY, excusedLabels, KIND } from './labels'
+import { attackStatusOf, defenseStatusOf, ERROR_SEVERITY, excusedLabels, KIND, retreatFateText } from './labels'
 
 export interface MarkdownOptions {
   /** The battle's address on the site (the source an AI can cite). */
@@ -801,20 +800,8 @@ function renderFight(
   // our mounted retreats and who stayed on foot and died after one (analysis retreats.ts): a fact, never a verdict
   const retreats = b.retreats ?? []
   if (retreats.length) {
-    // every reason named (a new one cannot go unsaid)
-    const FATE: Record<RetreatFate, string> = {
-      chased: '',
-      held: L('sob dano ou CC até cair'),
-      dismounted: L('montou e estava a pé de novo'),
-      unseen: L('fora da vista de quem gravava'),
-    }
-    // a fate this code does not know (a newer report, a forged one): nothing said, never "undefined"
-    const fate = (x: { fate: RetreatFate; freeS?: number }) =>
-      x.fate === 'chased'
-        ? L('livre {f} s a pé, depois caçado até cair', { f: x.freeS ?? 0 })
-        : Object.hasOwn(FATE, x.fate)
-          ? FATE[x.fate]
-          : ''
+    // what the data shows of each one (labels.ts retreatFateText, the rhythm chart's words too)
+    const fate = (x: { fate: string; freeS?: number }) => retreatFateText(L, x)
     out.push(L('### Retiradas montadas ({n})', { n: retreats.length }))
     out.push(
       retreats

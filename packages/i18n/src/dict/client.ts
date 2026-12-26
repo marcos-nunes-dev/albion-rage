@@ -315,11 +315,7 @@ export const CLIENT: Record<string, string> = {
   Congelamento: 'Freeze',
   'Congelar Tempo deixa o alvo {word}: não anda, não usa skill nem toma dano, e limpeza não tira.':
     "Time Freeze leaves the target {word}: no walking, no skills, no damage taken, and a cleanse doesn't remove it.",
-  'sob dano ou CC até cair': 'under damage or CC until they fell',
-  'livre {f} s a pé, depois caçado até cair': 'free {f} s on foot, then hunted until they fell',
   'caiu {s} s depois': 'fell {s} s later',
-  'montou e estava a pé de novo': 'mounted and was on foot again',
-  'fora da vista de quem gravava': 'out of the recorders’ sight',
   'Retirada montada': 'Mounted retreat',
   '{n} de {m} montaram juntos': '{n} of {m} mounted together',
   'Ficaram a pé e morreram depois:': 'Stayed on foot and died after it:',

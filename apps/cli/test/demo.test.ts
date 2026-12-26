@@ -303,6 +303,33 @@ describe('the report for an AI', () => {
     expect(md).not.toMatch(/undefined|function/)
   })
 
+  // review 2026-12-25 (A4-3): the rhythm chart and the /ia each had their own map of the fates; the payload now sends
+  // the words of labels.ts (retreatFateText), the same the /ia writes, in the reader's language
+  it("a retreat's fate reads the same words in the rhythm chart and the /ia, in both languages", () => {
+    const report = structuredClone(result.report)
+    const b = report.battles[0] as BattleSummary
+    b.retreats = [
+      {
+        offsetMs: 1000,
+        at: b.start,
+        guild: 'Guild1',
+        mounted: 5,
+        of: 8,
+        left: [
+          { name: 'Player1', offsetMs: 9000, fate: 'chased', freeS: 4 },
+          { name: 'Player2', offsetMs: 7000, fate: 'held' },
+        ],
+      },
+    ]
+    const html = renderReport(report, [], { echartsSource: echartsSource() })
+    expect(html).toContain('"why":"livre 4 s a pé, depois caçado até cair"')
+    expect(html).toContain('"why":"sob dano ou CC até cair"')
+    expect(renderReportMarkdown(report)).toContain('Player1 (caiu 8 s depois: livre 4 s a pé, depois caçado até cair)')
+    const en = renderReport(report, [], { echartsSource: echartsSource(), lang: 'en' })
+    expect(en).toContain('"why":"free 4 s on foot, then hunted until they fell"')
+    expect(renderReportMarkdown(report, { lang: 'en' })).toContain('free 4 s on foot, then hunted until they fell')
+  })
+
   it('says when a CC opened the drop alone, well before its bulk (timings count from the bulk)', () => {
     const report = structuredClone(result.report)
     const a = (report.battles[0] as BattleSummary).engagements.flatMap((e) => e.phases).find((p) => p.attack)?.attack as AttackReport

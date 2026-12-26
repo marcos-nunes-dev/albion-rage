@@ -104,4 +104,12 @@ describe('the report page script', () => {
     expect(OVERVIEW_MATCHUP_JS).toContain(alliancesIn.toString())
     expect(OVERVIEW_MATCHUP_JS).toContain(sideNameIn.toString())
   })
+
+  // review 2026-12-25 (A4-3): the rhythm chart had its own copy of the retreat's fates (with a stale one); it reads the
+  // payload's words (labels.ts retreatFateText)
+  it("has no map of its own for a retreat's fates", () => {
+    expect(CLIENT_JS).not.toContain('sob dano ou CC até cair')
+    expect(CLIENT_JS).not.toContain('fora da vista de quem gravava')
+    expect(CLIENT_JS).toContain('x.why')
+  })
 })

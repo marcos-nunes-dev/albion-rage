@@ -27,12 +27,11 @@ export const RHYTHM_JS = String.raw`
     };
     // our mounted retreats (analysis retreats.ts) and who stayed on foot and died after one: said, never judged
     const retreats = battle.retreats || [];
-    const FATE = { held: L('sob dano ou CC até cair'), dismounted: L('montou e estava a pé de novo'), unseen: L('fora da vista de quem gravava') };
     const retreatTip = (r) => '<b>' + L('Retirada montada') + '</b> · ' + h(r.clock) + (r.guild ? ' · ' + h(r.guild) : '') + '<br>'
       + L('{n} de {m} montaram juntos', { n: r.mounted, m: r.of }) + '<br>' + L('Ficaram a pé e morreram depois:') + '<br>'
       + r.left.map((x) => '· <b>' + h(x.name) + '</b> · ' + L('caiu {s} s depois', { s: Math.round(x.sec - r.sec) }) + (fateText(x) ? ' · ' + fateText(x) : '')).join('<br>');
-    // a fate this page does not know (a newer report, a forged one): nothing said, never "undefined" nor a built-in's text
-    const fateText = (x) => (x.fate === 'chased' ? L('livre {f} s a pé, depois caçado até cair', { f: x.freeS || 0 }) : Object.hasOwn(FATE, x.fate) ? FATE[x.fate] : '');
+    // what the data shows of each one: the payload's words (labels.ts retreatFateText), never a second map here
+    const fateText = (x) => (typeof x.why === 'string' ? h(x.why) : '');
     const leftOf = (f) => { if (f.type !== 'death') return null; for (const r of retreats) { const x = r.left.find((y) => y.name === f.victim && Math.abs(y.sec - f.sec) < 1); if (x) return { r, x }; } return null; };
     const deaths = battle.falls.filter((f) => f.ours);
     const kills = battle.falls.filter((f) => !f.ours);
