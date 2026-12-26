@@ -243,10 +243,13 @@ export async function linkBattles(
     if (confirmedError) throw new Error(confirmedError.message)
     for (const c of confirmed ?? []) await markRecheck(db, c as { id: string; verification: Verification | null; verify_at: string | null })
   }
-  // the links were cleared above and made again: the orphan sweep (another loop) may have unlisted a
-  // confirmed battle in between, and nothing lists a confirmed one again (a 107-player fight stayed off
-  // the list after a re-analysis, 2026-12-05). Back on it when the killboard found it relevant.
-  if (touched.length)
+  // the links were cleared above and made again: the orphan sweep (another loop, unlistOrphans) may have
+  // unlisted a battle in between, and nothing lists it again (a 107-player fight stayed off the list after a
+  // re-analysis, 2026-12-05). Back on it: a confirmed one the killboard found relevant, and an unconfirmed
+  // one whose checks still run (verify_at set; the killboard unlists only when it gives up, and clears
+  // verify_at then). The clear stays: link_fight scores a fight against the battles' stored lines, this
+  // session's old ones included, so a line left in place until its upsert would match itself.
+  if (touched.length) {
     ok(
       await db
         .from('battles')
@@ -256,6 +259,16 @@ export async function linkBattles(
         .not('verified_at', 'is', null)
         .eq('verification->>relevant', 'true'),
     )
+    ok(
+      await db
+        .from('battles')
+        .update({ listed: true })
+        .in('id', touched)
+        .eq('listed', false)
+        .is('verified_at', null)
+        .not('verify_at', 'is', null),
+    )
+  }
   // the list's line reads the sessions' lines: only where this one's changed (or came or went)
   for (const id of lineChanged) await refreshSummary(db, id)
   // the battles this session came into in this analysis (not the ones it was already in)
