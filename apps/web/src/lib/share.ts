@@ -155,9 +155,11 @@ export function multiPreview(battles: BattleRow[], side: string | null, lang: La
   const ids = battles.map((b) => b.id)
   const m = multiTotals(battles, side)
   const names = m.main.slice(0, 4).map((g) => guildLabel(g.name, lang))
+  // the sides they were fought between, as one battle's title names them; a line from before them: its guilds
+  const sides = multiVersusLine(m, lang)
   const title = m.side
     ? t('{n} lutas juntas, do lado de {guild}', { n: m.count, guild: guildLabel(m.side, lang) })
-    : `${t('{n} lutas juntas', { n: m.count })}${names.length ? `: ${names.slice(0, 3).join(', ')}` : ''}`
+    : `${t('{n} lutas juntas', { n: m.count })}${sides ? `: ${sides}` : names.length ? `: ${names.slice(0, 3).join(', ')}` : ''}`
   const description = `${names.length ? `${names.join(', ')}. ` : ''}${multiFacts(m, lang).join(' · ')}.`
   const image = new URL(`${origin}${multiPath(ids, '/imagem', side)}`)
   // the battles' versions: a fight analyzed again (or a report ready) is a new picture for the chat apps
@@ -166,6 +168,13 @@ export function multiPreview(battles: BattleRow[], side: string | null, lang: La
   if (lang === 'en') image.searchParams.set('lang', 'en')
   const path = multiPath(ids, '', side)
   return { title, description, url: `${origin}${path}${lang === 'en' ? '&lang=en' : ''}`, image: image.toString(), lang }
+}
+
+/** "TIMBA × MUDOS, ALIADOS": the sides several battles were fought between (multiTotals' versus), or null. */
+export function multiVersusLine(m: Pick<ReturnType<typeof multiTotals>, 'versus'>, lang: Lang): string | null {
+  if (!m.versus) return null
+  const side = (names: string[]) => names.map((n) => guildLabel(n, lang)).join(', ')
+  return `${side(m.versus.ours)} × ${side(m.versus.theirs)}`
 }
 
 /**

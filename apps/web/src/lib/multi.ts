@@ -150,6 +150,8 @@ export interface TotalsRow {
     kills: number
     durationSeconds: number
     guilds: { name: string; alliance?: string; players: number; kills: number; deaths: number }[]
+    /** Each side's name (the analysis' sideNamesOf, kept on the line by the worker): absent on older lines. */
+    sideNames?: { ours?: readonly string[]; theirs?: readonly string[] }
   }
 }
 
@@ -214,7 +216,34 @@ export function multiTotals(rows: TotalsRow[], side?: string | null) {
     main: main.length ? main : guilds.slice(0, 1),
     /** The guild asked for, as the battles spell it (null: none asked, or a side that is no guild). */
     side: named,
+    versus: multiVersus(sorted),
   }
+}
+
+/**
+ * The sides several battles were fought between, by each battle's own side names (as one battle's title
+ * reads them: links.ts versusOf): each side's names by how many of the battles they led it in, at most two.
+ * Null when a battle has no names (a line from before them): its guilds are not a side.
+ */
+function multiVersus(rows: TotalsRow[]): { ours: string[]; theirs: string[] } | null {
+  const ours = new Map<string, number>()
+  const theirs = new Map<string, number>()
+  for (const r of rows) {
+    const a = r.summary.sideNames?.ours?.[0]
+    const b = r.summary.sideNames?.theirs?.[0]
+    if (!a || !b) return null
+    ours.set(a, (ours.get(a) ?? 0) + 1)
+    theirs.set(b, (theirs.get(b) ?? 0) + 1)
+  }
+  const top = (m: Map<string, number>, skip: string[] = []) =>
+    [...m]
+      .filter(([name]) => !skip.includes(name))
+      .sort((x, y) => y[1] - x[1])
+      .slice(0, 2)
+      .map(([name]) => name)
+  const first = top(ours)
+  const second = top(theirs, first)
+  return first.length && second.length ? { ours: first, theirs: second } : null
 }
 
 /** A guild among the main ones of several fights has at least this many kills + deaths in them. */

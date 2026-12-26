@@ -9,7 +9,7 @@ import { multiBattles, multiKey, multiSide } from '../../../../lib/multi-report'
 import { C, clip, keepImage, keptImage, OG_SIZE, OgFrame, pngResponse, Table } from '../../../../lib/og-card'
 import { ogFonts } from '../../../../lib/og-fonts'
 import { rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
-import { multiFacts } from '../../../../lib/share'
+import { multiFacts, multiVersusLine } from '../../../../lib/share'
 
 export const runtime = 'nodejs'
 
@@ -41,14 +41,16 @@ export async function GET(request: Request) {
   const shown = m.main.slice(0, ROWS)
   const more = m.guilds.length - shown.length
   const label = (name: string) => guildLabel(name, lang)
-  // a side asked for: ours against the guild that weighed most against it; else the guilds that weighed most
+  // a side asked for: ours against the guild that weighed most against it; else the sides the battles were
+  // fought between (as one battle's picture names them), or on lines from before them the guilds that weighed most
   const them = shown.find((g) => !g.ours)
   const title = m.side
     ? `${label(m.side)}${them ? ` × ${label(them.name)}` : ''}`
-    : shown
+    : (multiVersusLine(m, lang) ??
+      shown
         .slice(0, 3)
         .map((g) => label(g.name))
-        .join(' · ')
+        .join(' · '))
   const picture = new ImageResponse(
     <OgFrame
       label={t('{n} lutas juntas', { n: m.count })}

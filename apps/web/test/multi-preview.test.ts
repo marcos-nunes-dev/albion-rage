@@ -99,6 +99,22 @@ describe("several battles' link preview", async () => {
     expect(new URL(multiPreview(night, null, 'pt', 'https://albionrage.com')?.url ?? '').searchParams.has('lang')).toBe(false)
   })
 
+  it("titled by the sides' names when every battle has them, as one battle's title is", () => {
+    const named = (r: BattleRow, ours: string[], theirs: string[]) =>
+      ({ ...r, summary: { ...r.summary, sideNames: { ours, theirs } } }) as BattleRow
+    const sided = [
+      named(night[0] as BattleRow, ['TIMBA'], ['MUDOS']),
+      named(night[1] as BattleRow, ['TIMBA'], ['MUDOS', 'GANK']),
+      named(night[2] as BattleRow, ['TIMBA'], ['OUTROS']),
+    ]
+    expect(multiTotals(sided).versus).toEqual({ ours: ['TIMBA'], theirs: ['MUDOS', 'OUTROS'] })
+    expect(multiPreview(sided, null, 'pt', 'https://albionrage.com')?.title).toBe('3 lutas juntas: TIMBA × MUDOS, OUTROS')
+    // one battle without names (a line from before them): the guilds, never half the sides
+    const mixed = [sided[0], sided[1], night[2]] as BattleRow[]
+    expect(multiTotals(mixed).versus).toBeNull()
+    expect(multiPreview(mixed, null, 'pt', 'https://albionrage.com')?.title).toBe('3 lutas juntas: OURS, THEM, FRIENDS')
+  })
+
   it('nothing without a battle', () => {
     expect(multiPreview([], null, 'pt', 'https://albionrage.com')).toBeNull()
   })
