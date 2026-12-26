@@ -7,7 +7,7 @@ import { gzipSync } from 'node:zlib'
 import { type AlbionEvent, serializeSegment } from '@ang/albion'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { describe, expect, it } from 'vitest'
-import { type RecordingRow, readRows, readSegmentFile } from '../src/analyze'
+import { inTime, MAX_END_AFTER_UPLOAD_MS, type RecordingRow, readRows, readSegmentFile } from '../src/analyze'
 
 const gd = loadGameData(MINI_FIXTURE_DIR)
 const meta = {
@@ -45,6 +45,26 @@ describe('what a refused file is', () => {
   })
 })
 
+describe('a file that ends after its upload', () => {
+  const uploaded = '2026-12-25T12:00:00.000Z'
+  const at = Date.parse(uploaded)
+  const ending = (end: number) => readSegmentFile(file({ ...meta, start: end - 1000, end }), gd)
+
+  it('is garbage past an hour after the upload (a forged time)', () => {
+    expect(inTime(ending(at + MAX_END_AFTER_UPLOAD_MS + 1), uploaded)).toEqual({ read: null, garbage: true })
+  })
+
+  it('is read within the hour (a PC clock ahead) and before the upload', () => {
+    expect(inTime(ending(at + MAX_END_AFTER_UPLOAD_MS), uploaded).read).not.toBeNull()
+    expect(inTime(ending(at - 60_000), uploaded).read).not.toBeNull()
+  })
+
+  it('an unreadable file stays what it was', () => {
+    const skipped = readSegmentFile(file({ ...meta, version: 2 }), gd)
+    expect(inTime(skipped, uploaded)).toBe(skipped)
+  })
+})
+
 describe('reading a fight removes its garbage files', () => {
   const S = randomUUID()
   const U = randomUUID()
@@ -61,6 +81,7 @@ describe('reading a fight removes its garbage files', () => {
     'good.ndjson.gz': file(),
     'junk.ndjson.gz': gzipSync(Buffer.from('x'.repeat(100))),
     'newer.ndjson.gz': file({ ...meta, version: 2 }),
+    'future.ndjson.gz': file({ ...meta, start: Date.now() + 3 * 3600_000, end: Date.now() + 4 * 3600_000 }),
   }
   const fakeDb = () => {
     const marked: unknown[] = []
@@ -93,9 +114,13 @@ describe('reading a fight removes its garbage files', () => {
     const rows = Object.keys(files).map(row)
     const read = await readRows(db, gd, rows)
     expect(read.segments).toHaveLength(1)
-    expect(read.badFiles).toBe(2)
+    expect(read.badFiles).toBe(3)
     const junk = rows[1] as RecordingRow
-    expect(marked).toEqual([['recording_mark_rejected', { p_path: junk.storage_path, p_uploaded_at: junk.uploaded_at }]])
-    expect(removed).toEqual([[junk.storage_path]])
+    const future = rows[3] as RecordingRow
+    expect(marked).toEqual([
+      ['recording_mark_rejected', { p_path: junk.storage_path, p_uploaded_at: junk.uploaded_at }],
+      ['recording_mark_rejected', { p_path: future.storage_path, p_uploaded_at: future.uploaded_at }],
+    ])
+    expect(removed).toEqual([[junk.storage_path, future.storage_path]])
   })
 })

@@ -368,10 +368,24 @@ async function readRowFile(db: SupabaseClient, row: RecordingRow, gd: GameData):
   const got = await download(db, row.storage_path, row.uploaded_at)
   if (!got) return null
   const file = readSegmentFile(got.bytes, gd)
-  if (file.read || !got.cached) return file
+  if (file.read || !got.cached) return inTime(file, row.uploaded_at)
   await forget(cacheKey(row.storage_path, row.uploaded_at))
   const fresh = await download(db, row.storage_path, row.uploaded_at)
-  return fresh ? readSegmentFile(fresh.bytes, gd) : null
+  return fresh ? inTime(readSegmentFile(fresh.bytes, gd), row.uploaded_at) : null
+}
+
+/** How far a file may end after its upload (the database's clock) and still be a recording: a PC clock ahead. */
+export const MAX_END_AFTER_UPLOAD_MS = 60 * 60 * 1000
+
+/**
+ * A file that ends more than MAX_END_AFTER_UPLOAD_MS after it was uploaded is garbage like an unreadable
+ * one: no recording ends after it reached the storage. link_fight refuses such a fight too (p_start past
+ * now + 1 h); this keeps it out of every reading, whatever row or rebuild points to it.
+ */
+export function inTime(file: ReturnType<typeof readSegmentFile>, uploadedAt: string): ReturnType<typeof readSegmentFile> {
+  const uploaded = Date.parse(uploadedAt)
+  if (!file.read || !Number.isFinite(uploaded)) return file
+  return file.read.segment.meta.end > uploaded + MAX_END_AFTER_UPLOAD_MS ? { read: null, garbage: true } : file
 }
 
 const cacheKey = (path: string, uploadedAt: string) => `${path}|${uploadedAt}`
