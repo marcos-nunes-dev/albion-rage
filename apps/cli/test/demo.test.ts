@@ -5,8 +5,13 @@ import {
   type AttackReport,
   type BattleReport,
   type BattleSummary,
+  CHAIN_GAP_MS,
   type DefenseReport,
+  ELSEWHERE_METERS,
+  FALL_BEFORE_MS,
   FightCombiner,
+  FOLLOW_UP_MS,
+  OTHER_CC_MIN,
   type PhaseReport,
 } from '@ang/analysis'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
@@ -305,6 +310,24 @@ describe('the report for an AI', () => {
 
   // review 2026-12-25 (A4-3): the rhythm chart and the /ia each had their own map of the fates; the payload now sends
   // the words of labels.ts (retreatFateText), the same the /ia writes, in the reader's language
+  // review 2026-12-25 (A4-4): the texts wrote the code's thresholds by hand (30 m+, up to 1 s, 3+ enemies, 5 s after the
+  // drop, 15 s before a fall); they say the constants, and the retreat's free time names a Time Freeze too
+  it("says the analysis' own thresholds in the /ia's glossary and the page's texts", () => {
+    const md = renderReportMarkdown(result.report)
+    expect(md).toContain(`ou até ${CHAIN_GAP_MS / 1000} s depois de ele soltar`)
+    expect(md).toContain(`em ${OTHER_CC_MIN}+ inimigos do drop`)
+    expect(md).toContain(`usou a ${ELSEWHERE_METERS} m+ do ponto do drop`)
+    expect(md).toContain('sem dano, atordoamento, congelamento nem transformação')
+    expect(renderReportMarkdown(result.report, { lang: 'en' })).toContain(`used ${ELSEWHERE_METERS} m+ from the drop point`)
+    expect(md).not.toMatch(/\{(chainGap|otherCc|elsewhere|followS)\}/)
+    const html = renderReport(result.report, [], { echartsSource: echartsSource() })
+    expect(html).toContain(`inimigos que caíram nos ${FOLLOW_UP_MS / 1000} s depois dele`)
+    expect(html).toContain(`"fallBeforeS":${FALL_BEFORE_MS / 1000}`)
+    const event = renderReportPanel(result.report, 0, 'event', {}, { event: 0 }) ?? ''
+    expect(event).toContain(`nos ${FALL_BEFORE_MS / 1000} s antes`)
+    expect(event).not.toMatch(/\{s\}/)
+  })
+
   it("a retreat's fate reads the same words in the rhythm chart and the /ia, in both languages", () => {
     const report = structuredClone(result.report)
     const b = report.battles[0] as BattleSummary

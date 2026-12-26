@@ -14,9 +14,11 @@ import {
   dropShare,
   dropsOf,
   ENGAGE_NEEDS_HEAL,
+  FALL_BEFORE_MS,
   FIGHT_GAP_MS,
   FIGHT_HITS,
   FOCUS_SLICE_MIN,
+  FOLLOW_UP_MS,
   GUILDS_SHOWN,
   KILL_ASSIST_S,
   KILLS_MIN,
@@ -278,7 +280,8 @@ function stripOf(c: Ctx, p: PhaseReport): { tone: Tone; short: string; facts: st
       facts: [
         L(a.enemiesHit === 1 ? '{n} inimigo atingido' : '{n} inimigos atingidos', { n: a.enemiesHit }),
         fu.kills || fu.knockdowns
-          ? L('{x} em 5 s', {
+          ? L('{x} em {s} s', {
+              s: FOLLOW_UP_MS / 1000,
               x: [
                 fu.knockdowns ? count(c, fu.knockdowns, 'derrubado', 'derrubados') : '',
                 fu.kills ? count(c, fu.kills, 'abate', 'abates') : '',
@@ -286,7 +289,7 @@ function stripOf(c: Ctx, p: PhaseReport): { tone: Tone; short: string; facts: st
                 .filter(Boolean)
                 .join(' · '),
             })
-          : L('ninguém caiu em 5 s'),
+          : L('ninguém caiu em {s} s', { s: FOLLOW_UP_MS / 1000 }),
       ].filter(Boolean),
     }
   }
@@ -442,6 +445,8 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
     rolePlural: Object.fromEntries(Object.entries(ROLE_PLURAL).map(([k, v]) => [k, L(v)])),
     // the fighting time a player needs to be compared (breakdown.ts)
     minActiveS: MIN_ACTIVE_S,
+    // a fall's story starts this long before it (analysis singles.ts): the tour says it
+    fallBeforeS: FALL_BEFORE_MS / 1000,
     // the word for a player held by each kind of CC (analysis control.ts ccWord: a freeze is "congelado")
     ccWords: Object.fromEntries(Object.entries(CC_WORDS).map(([k, v]) => [k, L(v)])),
     // the most of a player's time an enemy's damage cut leaves out of damage per minute (damage-down.ts damageLostIn)

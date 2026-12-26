@@ -21,8 +21,19 @@ import { type Burst, type Engagement, inFront } from './phases'
 import { anyBetween } from './util'
 import { dropSpells, isDropSpell, type Player, positionAt, type World } from './world'
 
-export { blameLateGroups, type CcHold, coreSpread, gradeTiming, tally } from './evaluate/attack'
+export {
+  blameLateGroups,
+  type CcHold,
+  CHAIN_GAP_MS,
+  coreSpread,
+  ELSEWHERE_METERS,
+  FOLLOW_UP_MS,
+  gradeTiming,
+  OTHER_CC_MIN,
+  tally,
+} from './evaluate/attack'
 export { fmtMs } from './evaluate/common'
+export { DANGER_HP } from './evaluate/defense'
 export type {
   AttackEvaluation,
   AttackResult,

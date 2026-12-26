@@ -914,7 +914,7 @@ function formWIsDrop(p: Player, gd: GameData): boolean {
 }
 
 /** Enemies a CC of another skill must catch to be the CC player's drop: a pick of 1 or 2 is not it (albion-expert, 2026-12-20). */
-const OTHER_CC_MIN = 3
+export const OTHER_CC_MIN = 3
 /** Below this many players on a side, half the drop's targets is enough. */
 const SMALL_FIGHT = 10
 
@@ -1199,7 +1199,7 @@ function missedW(p: Player, burst: Burst, opened: number, world: World, gd: Game
 }
 
 /** A miss cast this far from the drop's point (or twice the skill's reach, if more) was somewhere else. */
-const ELSEWHERE_METERS = 30
+export const ELSEWHERE_METERS = 30
 
 /**
  * A use that hit no one, cast far from the drop's point (ELSEWHERE_METERS, or twice the skill's cast range and area): it
@@ -1665,7 +1665,7 @@ function holdsInPlace(h: CcHold | null | undefined): h is CcHold {
  */
 const CHAIN_SLACK_MS = 300
 /** Landing up to this long after it let go is a chain with a gap (no one got away yet); later, out of sync. */
-const CHAIN_GAP_MS = 1000
+export const CHAIN_GAP_MS = 1000
 
 /** A CC landing at t while `h` still held them (CHAIN_SLACK_MS after it let go included). */
 function stillHeld(h: CcHold, t: number): boolean {
@@ -1861,7 +1861,7 @@ function dropOpened(burst: Burst): number {
 }
 
 /** The scoreboard a caller reads after a drop: who went down and who died right after it. */
-const FOLLOW_UP_MS = 5000
+export const FOLLOW_UP_MS = 5000
 
 function followUp(burst: Burst, world: World): AttackEvaluation['followUp'] {
   const t0 = dropOpened(burst)

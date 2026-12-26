@@ -13,15 +13,19 @@ import {
   BATTLE_MOUNT,
   type BattleReport,
   type BattleSummary,
+  CHAIN_GAP_MS,
   cleansDoneOf,
   dropShare,
   dropsOf,
+  ELSEWHERE_METERS,
   type FightPart,
+  FOLLOW_UP_MS,
   fightClock,
   fightLens,
   fightSpanOf,
   NO_GUILD,
   noDataIn,
+  OTHER_CC_MIN,
   type PlayerReport,
   pressureOf,
   RETREAT_AFTER_MS,
@@ -258,7 +262,9 @@ function renderAt(report: BattleReport, options: MarkdownOptions, detail: Detail
     after: RETREAT_AFTER_MS / 1000,
     free: RETREAT_FREE_MS / 1000,
   }
-  out.push(GLOSSARY.map((line) => L(line, { excused: excusedList, ...retreat })).join('\n'))
+  // and the drop's own (evaluate/attack.ts)
+  const drop = { chainGap: CHAIN_GAP_MS / 1000, otherCc: OTHER_CC_MIN, elsewhere: ELSEWHERE_METERS }
+  out.push(GLOSSARY.map((line) => L(line, { excused: excusedList, ...retreat, ...drop })).join('\n'))
   if (!fights.length) out.push(L('Nenhuma luta entre jogadores foi encontrada nas gravações.'))
   fights.forEach((b, i) => {
     out.push(renderFight(b, fights.length > 1 ? i + 1 : null, spell, report.itemNames ?? {}, detail, options))
@@ -297,11 +303,11 @@ const GLOSSARY = [
   '- **Silêncios / dano refletido**: silêncios que pegaram (cada inimigo conta um por uso) e dano que a Armadura Demoníaca devolveu em quem bateu, creditado a quem usou a Demoníaca (dois ou mais canalizando juntos: dividido igual). Os nomes listados são os que mais fizeram.',
   '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano. **Rajada nossa** (rajada sem drop): dano nosso que não caiu junto nem teve call; aparece o dano, ninguém é julgado nela. Um núcleo sincronizado (4+ com a skill de drop em 2 s, um deles de CC; 5+ sem CC) é um drop próprio: uma segunda onda ou um contra-drop no meio do engage deles viram fases separadas. Uma segunda investida deles em outro ponto (15 m+) ou em outros dos nossos é outro engage.',
   '- **Sem dado**: Não usou (posição não vista), Acerto não visto e Fora da visão (nenhum gravador via o jogador). O jogo só manda a posição de quem grava; a dos outros só aparece quando uma skill é mirada neles ou eles são empurrados. Por isso um jogador visto a luta toda (cobertura 100%) pode estar sem posição num drop, e sem posição não dá para saber se estava no alcance. Nunca conta como erro; aparece contado ("N dos nossos sem dado neste drop", "Sem dado" na luta e nas notas do jogador). Mais gente gravando completa o quadro.',
-  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; {excused} não são culpa do jogador e não entram na conta. "encadeou o CC": o CC caiu enquanto o de outro ainda segurava os inimigos, ou até 1 s depois de ele soltar, emendado no anterior; não é atraso. Fora de sincronia numa cadeia conta do fim do último CC. Silêncio não segura ninguém no lugar: só cobre o CC que cai nele antes do primeiro que segura. CC de outra skill (W, capacete, armadura) em 3+ inimigos do drop (metade dos alvos em luta pequena) conta como o CC do jogador; atrasado, é continuação ("entrou com", "seguiu com") e vale o veredito da E. Usou em outro lugar: usou a 30 m+ do ponto do drop, não neste drop. Na defesa, "alcance desconhecido": o jogo não diz até onde a skill chega; só é cobrado quem estava perto. "Segurou para a investida seguinte deles": usou na investida seguinte, que foi maior.',
+  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; {excused} não são culpa do jogador e não entram na conta. "encadeou o CC": o CC caiu enquanto o de outro ainda segurava os inimigos, ou até {chainGap} s depois de ele soltar, emendado no anterior; não é atraso. Fora de sincronia numa cadeia conta do fim do último CC. Silêncio não segura ninguém no lugar: só cobre o CC que cai nele antes do primeiro que segura. CC de outra skill (W, capacete, armadura) em {otherCc}+ inimigos do drop (metade dos alvos em luta pequena) conta como o CC do jogador; atrasado, é continuação ("entrou com", "seguiu com") e vale o veredito da E. Usou em outro lugar: usou a {elsewhere} m+ do ponto do drop, não neste drop. Na defesa, "alcance desconhecido": o jogo não diz até onde a skill chega; só é cobrado quem estava perto. "Segurou para a investida seguinte deles": usou na investida seguinte, que foi maior.',
   '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram certo (na hora, no ponto e na direção do drop), entre os que puderam. Numa luta sem contagem (brawl) os drops não são julgados.',
   '- **Drops do jogador**: "% certos" conta os drops que o CC dele abriu como certos ("abriu N"), mais os bons entre os julgados. Abrir é ser o CC que puxou o drop.',
   '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um), sem contagem (brawl: julgado pela pressão, o dano × cura deles) ou misto (parte do nosso lado na contagem, parte no brawl; numa luta grande, cada arma é lida pelo ritmo da E do seu grupo, e cada um é julgado pela sua lente). O estilo sai da soma de indícios, nenhum decide sozinho: o ritmo da E (soltaram juntas ou cada um na sua hora), o dano concentrado nos drops e o que foi marcado no envio.',
-  '- **Retirada montada**: {share}% ou mais dos nossos de uma guilda, vivos e à vista ({smallShare}% em grupo de até {small}), montaram em {window} s com o inimigo batendo e saíram; aparece só quando alguém dos nossos ficou a pé e morreu até {after} s depois. Fato, não erro: quem ficou pode ter coberto a saída. Para cada um, o que o dado mostra até a morte: sob dano ou CC o tempo todo (montar leva 3 s e o dano interrompe), ou livre N s a pé (o trecho mais longo sem dano, atordoamento nem transformação, de {free} s ou mais) e depois caçado; nunca o porquê.',
+  '- **Retirada montada**: {share}% ou mais dos nossos de uma guilda, vivos e à vista ({smallShare}% em grupo de até {small}), montaram em {window} s com o inimigo batendo e saíram; aparece só quando alguém dos nossos ficou a pé e morreu até {after} s depois. Fato, não erro: quem ficou pode ter coberto a saída. Para cada um, o que o dado mostra até a morte: sob dano ou CC o tempo todo (montar leva 3 s e o dano interrompe), ou livre N s a pé (o trecho mais longo sem dano, atordoamento, congelamento nem transformação, de {free} s ou mais) e depois caçado; nunca o porquê.',
   '- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, o foco e a presença do brawl (alvos ao mesmo tempo, quem bateu em quem, quem passou a luta batendo), a sequência completa de cada morte, a linha do tempo de cada jogador (cada skill, montaria) e os itens de cada loot.',
 ]
 
@@ -716,19 +722,26 @@ function renderFight(
         damage: k(a.damage),
         kills: a.followUp.kills,
         downs: a.followUp.knockdowns,
+        followS: FOLLOW_UP_MS / 1000,
       }
       lines.push(
         a.burst
-          ? L('- Nossa rajada: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois', output)
+          ? L(
+              '- Nossa rajada: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até {followS} s depois',
+              output,
+            )
           : a.otherGroup
             ? L(
-                '- Drop do outro grupo: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois',
+                '- Drop do outro grupo: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até {followS} s depois',
                 output,
               )
             : brawlFight
-              ? L('- Nosso drop: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois', output)
+              ? L(
+                  '- Nosso drop: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até {followS} s depois',
+                  output,
+                )
               : L(
-                  '- Nosso drop: acerto {good} de {graded}{excused} · {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois{brawl}',
+                  '- Nosso drop: acerto {good} de {graded}{excused} · {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até {followS} s depois{brawl}',
                   {
                     good: t.good,
                     graded: t.graded,
@@ -737,6 +750,7 @@ function renderFight(
                     damage: k(a.damage),
                     kills: a.followUp.kills,
                     downs: a.followUp.knockdowns,
+                    followS: FOLLOW_UP_MS / 1000,
                     brawl:
                       judged.length < a.players.length ? L(' · {n} do brawl fora da conta', { n: a.players.length - judged.length }) : '',
                   },

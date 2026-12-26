@@ -52,7 +52,7 @@ const MOUNT_GRACE_MS = 500
  * the defensives were due (they are timed to the engage, not to a low health). Above it for everyone hit,
  * the engage was a poke.
  */
-const DANGER_HP = 0.7
+export const DANGER_HP = 0.7
 
 /** Why a personal defensive was due: the text, when (its first moment) and whether it was the wearer going down. */
 interface PersonalDue {

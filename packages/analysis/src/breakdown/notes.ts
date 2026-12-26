@@ -1,6 +1,7 @@
 // A player's notes: plain facts, most useful first, each with its tone (the page's tiles read the same tones).
 
 import { fightClock as clock } from '../clock'
+import { DANGER_HP } from '../evaluate/defense'
 import { VIEW_METERS } from '../evaluate/types'
 import { SEEN_BARELY, SEEN_PARTIAL, SEEN_WELL, type Span, total } from '../presence'
 import { overhealShare } from '../util'
@@ -227,7 +228,7 @@ export function notesOf(
     reacted / e.pressed < 0.5
       ? add(
           'warn',
-          `Em perigo em ${e.pressed} engages inimigos (caiu ou ficou abaixo de 70% de vida); usou defensiva, poção ou bota em ${reacted}.`,
+          `Em perigo em ${e.pressed} engages inimigos (caiu ou ficou abaixo de ${Math.round(DANGER_HP * 100)}% de vida); usou defensiva, poção ou bota em ${reacted}.`,
         )
       : add('good', `Reagiu (defensiva, poção ou bota) em ${reacted} dos ${e.pressed} engages inimigos em que ficou em perigo.`)
   }

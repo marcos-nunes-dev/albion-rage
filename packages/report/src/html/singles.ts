@@ -1,10 +1,13 @@
 // The events tab: each death and kill, inside a drop or out of every one.
 
-import { type BattleSummary, ccWord, type PhaseReport, type PlayerReport, type SingleFall } from '@ang/analysis'
+import { type BattleSummary, ccWord, FALL_BEFORE_MS, type PhaseReport, type PlayerReport, type SingleFall } from '@ang/analysis'
 import { esc } from '../format'
 import { KIND } from '../labels'
 import { count, dmg, fact, filterEmpty, phasesOf, rowAttrs, searchKey, skillCell, tip, whoCell } from './cells'
 import type { Ctx } from './localize'
+
+/** A fall's story starts this long before it (analysis singles.ts): the texts say it. */
+const FALL_BEFORE_S = FALL_BEFORE_MS / 1000
 
 /**
  * The events tab's content (inline, or fetched when opened: renderReportPanel). `lazyBodies`: each card comes
@@ -134,7 +137,7 @@ function singleBody(c: Ctx, s: SingleFall, players: Map<string, PlayerReport>): 
     ? `<span class="skills-inline">${s.own
         .map((o) => `${skillCell(c, s.victim, o.spell, players, 18)} <span class="dim">${beforeFall(c, o.offsetMs)}</span>`)
         .join('')}</span>`
-    : `<span class="dim">${L('nenhuma skill vista nos 15 s antes')}</span>`
+    : `<span class="dim">${L('nenhuma skill vista nos {s} s antes', { s: FALL_BEFORE_S })}</span>`
   const summary = `<div class="phase-summary">
     ${fact(L(s.ours ? 'Quem caiu' : 'Inimigo'), whoCell(c, s.victim, s.victimGuild, players, 22))}
     ${fact(L(s.ours ? 'Matou' : 'Golpe final'), s.by ? whoCell(c, s.by, s.byGuild, players, 22) : `<span class="dim">${L('não visto')}</span>`)}
@@ -148,13 +151,13 @@ function singleBody(c: Ctx, s: SingleFall, players: Map<string, PlayerReport>): 
   </div>`
   // a fall out of every recorder's view: one line instead of four empty tables
   const body = unseenFall(s)
-    ? `${summaryUnseen(c, s, players)}<p class="hint">${L('Caiu fora da visão de quem gravava: o jogo avisou a morte e quem matou, mas nenhum golpe, cura ou skill dos 15 s antes chegou à gravação.')}</p>`
+    ? `${summaryUnseen(c, s, players)}<p class="hint">${L('Caiu fora da visão de quem gravava: o jogo avisou a morte e quem matou, mas nenhum golpe, cura ou skill dos {s} s antes chegou à gravação.', { s: FALL_BEFORE_S })}</p>`
     : null
   return `
     ${
       body ??
       `${summary}
-    <figure class="panel-inset"><figcaption>${L('Quem deu dano')}${tip(L(s.ours ? 'nos 15 s antes da queda · % = parte do dano que ele recebeu' : 'nos 15 s antes da queda · % = parte do dano que o inimigo recebeu'))}</figcaption>
+    <figure class="panel-inset"><figcaption>${L('Quem deu dano')}${tip(L(s.ours ? 'nos {s} s antes da queda · % = parte do dano que ele recebeu' : 'nos {s} s antes da queda · % = parte do dano que o inimigo recebeu', { s: FALL_BEFORE_S }))}</figcaption>
       ${
         attackerRows
           ? `<div class="table-scroll"><table class="grid-table compact sequence"><thead><tr><th>${L('Jogador')}</th><th class="num">${L('Dano')}</th><th class="num">%</th><th class="num">${L('Golpes')}</th><th>Skills</th></tr></thead><tbody>${attackerRows}</tbody></table>${filterEmpty(c)}</div>`
@@ -173,7 +176,7 @@ function singleBody(c: Ctx, s: SingleFall, players: Map<string, PlayerReport>): 
             ? `<div class="table-scroll"><table class="grid-table compact sequence"><thead><tr><th>${L('Aliado')}</th><th class="num">${L('Cura')}</th><th>Skills</th></tr></thead><tbody>${helpRows}</tbody></table>${filterEmpty(c)}</div>`
             : `<p class="dim">${L('Ninguém ajudou (ou fora da visão de quem gravava).')}</p>`
         }</figure>
-      <figure class="panel-inset"><figcaption>${L(s.ours ? 'O que ele usou' : 'O que o inimigo usou')} <span class="hint">${L('as próprias skills nos 15 s antes')}</span></figcaption>
+      <figure class="panel-inset"><figcaption>${L(s.ours ? 'O que ele usou' : 'O que o inimigo usou')} <span class="hint">${L('as próprias skills nos {s} s antes', { s: FALL_BEFORE_S })}</span></figcaption>
         <p>${own}</p></figure>
     </div>`
     }

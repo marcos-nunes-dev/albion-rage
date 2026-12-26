@@ -762,8 +762,8 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     'Hit in $1 enemy engages; used a defensive, potion or boots in $2.',
   ],
   [
-    /^Em perigo em (\d+) engages inimigos \(caiu ou ficou abaixo de 70% de vida\); usou defensiva, poção ou bota em (\d+)\.$/,
-    'In danger in $1 enemy engages (went down or dropped under 70% health); used a defensive, potion or boots in $2.',
+    /^Em perigo em (\d+) engages inimigos \(caiu ou ficou abaixo de (\d+)% de vida\); usou defensiva, poção ou bota em (\d+)\.$/,
+    'In danger in $1 enemy engages (went down or dropped under $2% health); used a defensive, potion or boots in $3.',
   ],
   [
     /^Reagiu \(defensiva, poção ou bota\) em (\d+) dos (\d+) engages inimigos em que ficou em perigo\.$/,

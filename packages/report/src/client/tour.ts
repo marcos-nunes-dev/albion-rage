@@ -67,7 +67,7 @@ export const TOUR_JS = String.raw`
       tab('comps', 'Comps',
         L('A comp de cada lado, por guilda: as armas por função (clique numa função para ver só ela), quantos jogadores para cada curador e a build de cada um (equipamento, skills, poção, comida) com as trocas de equipamento no mapa. Filtre por jogador ou guilda no topo.')),
       tab('events', L('Eventos'),
-        L('Toda morte nossa e todo inimigo que derrubamos, em ordem, com o que aconteceu nos 15 s antes: quem bateu, que CC pegou e quem tentou ajudar. Use os filtros para ver só as nossas mortes, ou busque um nome.')),
+        L('Toda morte nossa e todo inimigo que derrubamos, em ordem, com o que aconteceu nos {s} s antes: quem bateu, que CC pegou e quem tentou ajudar. Use os filtros para ver só as nossas mortes, ou busque um nome.', { s: data.fallBeforeS })),
       mode === 'mixed' ? tab('config', L('Configuração'),
         L('Só aparece em luta mista. Diga quem jogou na contagem e quem jogou no brawl: cada um passa a ser analisado do jeito certo.')) : null,
       { el: () => document.querySelector('.tour-help'), title: L('Pronto!'), before: () => openTab('overview'),

@@ -24,7 +24,7 @@ function entry<T>(list: T[], match: (x: T) => boolean, empty: () => T): T {
 }
 
 /** The story of a fall starts this long before it. */
-const BEFORE_MS = 15_000
+export const FALL_BEFORE_MS = 15_000
 /** A fall this close to a phase belongs to it (as the fight chart shows it: 3 s before, 8 s after). */
 const PHASE_BEFORE_MS = 3000
 const PHASE_AFTER_MS = 8000
@@ -94,7 +94,7 @@ function story(
   at: (t: number) => string,
   index: number,
 ): SingleFall {
-  const from = t - BEFORE_MS
+  const from = t - FALL_BEFORE_MS
   const to = t + 200
   const attackers = new Map<string, SingleFall['attackers'][number]>()
   const help = new Map<string, SingleFall['help'][number]>()

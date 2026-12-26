@@ -911,8 +911,8 @@ export const CLIENT: Record<string, string> = {
     "The icon next to the name opens <b>the player's page</b>: their numbers, a timeline with every skill they used, their loot and what to improve. The <b>little bag</b> next to the name shows who picked items up from the ground (faded: died afterwards). Yellow, underlined coverage means they were barely seen: their numbers are incomplete.",
   'A comp de cada lado, por guilda: as armas por função (clique numa função para ver só ela), quantos jogadores para cada curador e a build de cada um (equipamento, skills, poção, comida) com as trocas de equipamento no mapa. Filtre por jogador ou guilda no topo.':
     "Each side's comp, by guild: the weapons by role (click a role to see only it), how many players per healer and everyone's build (gear, skills, potion, food) with the gear swaps in the map. Filter by player or guild at the top.",
-  'Toda morte nossa e todo inimigo que derrubamos, em ordem, com o que aconteceu nos 15 s antes: quem bateu, que CC pegou e quem tentou ajudar. Use os filtros para ver só as nossas mortes, ou busque um nome.':
-    'Every death of ours and every enemy we downed, in order, with what happened in the 15 s before: who hit, what CC landed and who tried to help. Use the filters to see only our deaths, or search a name.',
+  'Toda morte nossa e todo inimigo que derrubamos, em ordem, com o que aconteceu nos {s} s antes: quem bateu, que CC pegou e quem tentou ajudar. Use os filtros para ver só as nossas mortes, ou busque um nome.':
+    'Every death of ours and every enemy we downed, in order, with what happened in the {s} s before: who hit, what CC landed and who tried to help. Use the filters to see only our deaths, or search a name.',
   'Só aparece em luta mista. Diga quem jogou na contagem e quem jogou no brawl: cada um passa a ser analisado do jeito certo.':
     'Only in a mixed fight. Say who played on the count and who brawled: each one is then analysed the right way.',
   'Sem contagem, esta aba mostra as <b>defesas</b>: cada vez que eles caíram em cima de nós vira um cartão. Clique num cartão para abrir: quem foi pego, quem se defendeu e quem morreu.':
@@ -1015,8 +1015,8 @@ export const CLIENT: Record<string, string> = {
   'Todos da função, quem mais morreu primeiro.': 'Everyone in the role, who died the most first.',
   'O lado inteiro, quem mais apanhou primeiro: quem foi focado.': 'The whole side, who was hit the most first: who was focused.',
   'Todos da função, do maior para o menor.': 'Everyone in the role, highest first.',
-  'Todos da função, do melhor para o pior. Verde: os 3 melhores. Amarelo: menos de 70% da média por jogador do próprio lado.':
-    "Everyone in the role, best first. Green: the best 3. Yellow: under 70% of their own side's average per player.",
+  'Todos da função, do melhor para o pior. Verde: os 3 melhores. Amarelo: menos de {p}% da média por jogador do próprio lado.':
+    "Everyone in the role, best first. Green: the best 3. Yellow: under {p}% of their own side's average per player.",
   'Em cinza, no fim: menos de {s} s na luta (a taxa diz pouco).': 'Greyed, at the end: under {s} s in the fight (the rate says little).',
   'na luta': 'in the fight',
   'morreu 1 vez no trecho': 'died once in the stretch',

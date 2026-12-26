@@ -223,7 +223,7 @@ export const OVERVIEW_DUEL_JS =
     const desc = metric.tip + ' ' + (metric.better === 'less' ? L('Todos da função, quem mais morreu primeiro.')
       : metric.kind === 'sideRate' ? L('O lado inteiro, quem mais apanhou primeiro: quem foi focado.')
       : metric.better === 'none' ? L('Todos da função, do maior para o menor.')
-      : L('Todos da função, do melhor para o pior. Verde: os 3 melhores. Amarelo: menos de 70% da média por jogador do próprio lado.'))
+      : L('Todos da função, do melhor para o pior. Verde: os 3 melhores. Amarelo: menos de {p}% da média por jogador do próprio lado.', { p: Math.round(DUEL_BELOW * 100) }))
       + (PER_MINUTE.has(metric.kind) ? ' ' + L('Em cinza, no fim: menos de {s} s na luta (a taxa diz pouco).', { s: DUEL_MIN_ACTIVE_S }) : '');
     return richCard(roleName + ' · ' + metric.label, desc,
       duelPeople(battle, sa, metric, avgA, totA, totB, US, 'ours') + duelPeople(battle, sb, metric, avgB, totB, totA, THEM, 'theirs'));

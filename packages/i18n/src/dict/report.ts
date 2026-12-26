@@ -75,8 +75,8 @@ export const REPORT: Record<string, string> = {
   '"Vista": a cobertura média da guilda (parte da luta em que algum gravador via seus jogadores). Guilda pouco vista tem dano, cura, abates e mortes parciais: compare com cuidado.':
     '"Seen": the guild\'s average coverage (share of the fight some recorder saw its players). A guild seen little has partial damage, healing, kills and deaths: compare with care.',
   '# {title} — relatório do Albion Rage': '# {title} — Albion Rage report',
-  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; {excused} não são culpa do jogador e não entram na conta. "encadeou o CC": o CC caiu enquanto o de outro ainda segurava os inimigos, ou até 1 s depois de ele soltar, emendado no anterior; não é atraso. Fora de sincronia numa cadeia conta do fim do último CC. Silêncio não segura ninguém no lugar: só cobre o CC que cai nele antes do primeiro que segura. CC de outra skill (W, capacete, armadura) em 3+ inimigos do drop (metade dos alvos em luta pequena) conta como o CC do jogador; atrasado, é continuação ("entrou com", "seguiu com") e vale o veredito da E. Usou em outro lugar: usou a 30 m+ do ponto do drop, não neste drop. Na defesa, "alcance desconhecido": o jogo não diz até onde a skill chega; só é cobrado quem estava perto. "Segurou para a investida seguinte deles": usou na investida seguinte, que foi maior.':
-    '- **A player\'s situation in a drop**: Used; Used (late), Used (early), Used (off the point) and Used and missed, which count against the accuracy; Did not use, which counts against when they could have; {excused} are not the player\'s fault and are left out of the count. "chained the CC": the CC landed while another one still held the enemies, or up to 1 s after it let go, chained onto it; not late. Out of sync in a chain counts from the end of the last CC. A silence holds no one in place: it only covers a CC landing in it before the first one that holds. Another skill\'s CC (W, helmet, armor) on 3+ of the drop\'s enemies (half the targets in a small fight) counts as the player\'s CC; landing late it is a follow-up ("went in with", "followed up with") and the E\'s verdict stands. Used it somewhere else: used 30 m+ from the drop point, not in this drop. In defense, "reach unknown": the game data doesn\'t say how far the skill lands; only players close by are judged. "Held it for their next dive": used on their next, bigger dive.',
+  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; {excused} não são culpa do jogador e não entram na conta. "encadeou o CC": o CC caiu enquanto o de outro ainda segurava os inimigos, ou até {chainGap} s depois de ele soltar, emendado no anterior; não é atraso. Fora de sincronia numa cadeia conta do fim do último CC. Silêncio não segura ninguém no lugar: só cobre o CC que cai nele antes do primeiro que segura. CC de outra skill (W, capacete, armadura) em {otherCc}+ inimigos do drop (metade dos alvos em luta pequena) conta como o CC do jogador; atrasado, é continuação ("entrou com", "seguiu com") e vale o veredito da E. Usou em outro lugar: usou a {elsewhere} m+ do ponto do drop, não neste drop. Na defesa, "alcance desconhecido": o jogo não diz até onde a skill chega; só é cobrado quem estava perto. "Segurou para a investida seguinte deles": usou na investida seguinte, que foi maior.':
+    '- **A player\'s situation in a drop**: Used; Used (late), Used (early), Used (off the point) and Used and missed, which count against the accuracy; Did not use, which counts against when they could have; {excused} are not the player\'s fault and are left out of the count. "chained the CC": the CC landed while another one still held the enemies, or up to {chainGap} s after it let go, chained onto it; not late. Out of sync in a chain counts from the end of the last CC. A silence holds no one in place: it only covers a CC landing in it before the first one that holds. Another skill\'s CC (W, helmet, armor) on {otherCc}+ of the drop\'s enemies (half the targets in a small fight) counts as the player\'s CC; landing late it is a follow-up ("went in with", "followed up with") and the E\'s verdict stands. Used it somewhere else: used {elsewhere} m+ from the drop point, not in this drop. In defense, "reach unknown": the game data doesn\'t say how far the skill lands; only players close by are judged. "Held it for their next dive": used on their next, bigger dive.',
   '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram certo (na hora, no ponto e na direção do drop), entre os que puderam. Numa luta sem contagem (brawl) os drops não são julgados.':
     "- **Drop accuracy**: how many of those who should release the skill released it right (on time, on the point and in the drop's direction), among those who could. In a fight without a count (brawl) drops are not judged.",
   '- **Drops do jogador**: "% certos" conta os drops que o CC dele abriu como certos ("abriu N"), mais os bons entre os julgados. Abrir é ser o CC que puxou o drop.':
@@ -86,12 +86,12 @@ export const REPORT: Record<string, string> = {
   'Usou (fora do ponto)': 'Used (off the point)',
   'Luta sem contagem (brawl): como na página, os nossos drops aparecem só com o que fizeram, sem acerto e sem "Não usou" de cada um; as defesas são julgadas.':
     'Fight without a count (brawl): as on the page, our drops show only what they did, with no accuracy and no "Did not use" for each player; the defenses are judged.',
-  '- Nossa rajada: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois':
-    '- Our burst: {hit} enemies hit · {damage} damage · {kills} kills and {downs} knockdowns within 5 s',
-  '- Drop do outro grupo: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois':
-    "- The other group's drop: {hit} enemies hit · {damage} damage · {kills} kills and {downs} knockdowns within 5 s",
-  '- Nosso drop: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois':
-    '- Our drop: {hit} enemies hit · {damage} damage · {kills} kills and {downs} knockdowns within 5 s',
+  '- Nossa rajada: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até {followS} s depois':
+    '- Our burst: {hit} enemies hit · {damage} damage · {kills} kills and {downs} knockdowns within {followS} s',
+  '- Drop do outro grupo: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até {followS} s depois':
+    "- The other group's drop: {hit} enemies hit · {damage} damage · {kills} kills and {downs} knockdowns within {followS} s",
+  '- Nosso drop: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até {followS} s depois':
+    '- Our drop: {hit} enemies hit · {damage} damage · {kills} kills and {downs} knockdowns within {followS} s',
   '{tank} abriu com {spell} {s} s antes do grosso do drop: o tempo de cada um conta a partir do grosso.':
     "{tank} opened with {spell} {s} s before the bulk of the drop: everyone's timing counts from the bulk.",
   '- **Cobertura / visto**: parte da luta em que o jogador estava vivo e algum gravador recebia o que ele fazia (morto não conta como não visto). 100% = o que ele fez (dano, cura, skills, CC, mortes) está completo; não diz onde ele estava. Números de quem foi pouco visto são parciais.':
@@ -143,8 +143,8 @@ export const REPORT: Record<string, string> = {
   'caiu {s} s depois': 'fell {s} s later',
   'montou e estava a pé de novo': 'mounted and was on foot again',
   'fora da vista de quem gravava': 'out of the recorders’ sight',
-  '- **Retirada montada**: {share}% ou mais dos nossos de uma guilda, vivos e à vista ({smallShare}% em grupo de até {small}), montaram em {window} s com o inimigo batendo e saíram; aparece só quando alguém dos nossos ficou a pé e morreu até {after} s depois. Fato, não erro: quem ficou pode ter coberto a saída. Para cada um, o que o dado mostra até a morte: sob dano ou CC o tempo todo (montar leva 3 s e o dano interrompe), ou livre N s a pé (o trecho mais longo sem dano, atordoamento nem transformação, de {free} s ou mais) e depois caçado; nunca o porquê.':
-    '- **Mounted retreat**: {share}% or more of one of our guilds, alive and in sight ({smallShare}% in a group of up to {small}), mounted within {window} s with the enemy hitting and left; shown only when one of ours stayed on foot and died up to {after} s after it. A fact, not a mistake: whoever stayed may have covered the exit. For each, what the data shows up to the death: under damage or CC all the while (mounting takes 3 s and damage breaks it), or free N s on foot (the longest stretch with no damage, stun or polymorph, {free} s or more) and then hunted; never why.',
+  '- **Retirada montada**: {share}% ou mais dos nossos de uma guilda, vivos e à vista ({smallShare}% em grupo de até {small}), montaram em {window} s com o inimigo batendo e saíram; aparece só quando alguém dos nossos ficou a pé e morreu até {after} s depois. Fato, não erro: quem ficou pode ter coberto a saída. Para cada um, o que o dado mostra até a morte: sob dano ou CC o tempo todo (montar leva 3 s e o dano interrompe), ou livre N s a pé (o trecho mais longo sem dano, atordoamento, congelamento nem transformação, de {free} s ou mais) e depois caçado; nunca o porquê.':
+    '- **Mounted retreat**: {share}% or more of one of our guilds, alive and in sight ({smallShare}% in a group of up to {small}), mounted within {window} s with the enemy hitting and left; shown only when one of ours stayed on foot and died up to {after} s after it. A fact, not a mistake: whoever stayed may have covered the exit. For each, what the data shows up to the death: under damage or CC all the while (mounting takes 3 s and damage breaks it), or free N s on foot (the longest stretch with no damage, stun, freeze or polymorph, {free} s or more) and then hunted; never why.',
   '#### Fase {n} — {kind} aos {t} ({s} s, {how})': '#### Phase {n} — {kind} at {t} ({s} s, {how})',
   '(horário de Brasília)': '(UTC)',
   '(sem guilda)': '(no guild)',
@@ -174,8 +174,8 @@ export const REPORT: Record<string, string> = {
     '- Their engage: {n} enemies came in ({guilds}) · {hit} of ours hit · {damage} damage taken{died}',
   '- Estilo detectado: {style}{weak} — {reasons}': '- Detected style: {style}{weak} — {reasons}',
   '- Gravadores: {n}': '- Recorders: {n}',
-  '- Nosso drop: acerto {good} de {graded}{excused} · {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois{brawl}':
-    '- Our drop: accuracy {good} of {graded}{excused} · {hit} enemies hit · {damage} damage · {kills} kills and {downs} knockdowns within 5 s{brawl}',
+  '- Nosso drop: acerto {good} de {graded}{excused} · {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até {followS} s depois{brawl}':
+    '- Our drop: accuracy {good} of {graded}{excused} · {hit} enemies hit · {damage} damage · {kills} kills and {downs} knockdowns within {followS} s{brawl}',
   '- Nós: {guilds} — {players} jogadores, {kills} abates, {deaths} mortes, {damage} de dano, {healing} de cura':
     '- We: {guilds} — {players} players, {kills} kills, {deaths} deaths, {damage} damage, {healing} healing',
   '- {place}º de {of} da mesma função em {metric} por minuto': '- #{place} of {of} in the same role in {metric} per minute',
@@ -342,7 +342,7 @@ export const REPORT: Record<string, string> = {
   'Drops e defesas': 'Drops and defenses',
   Efeito: 'Effect',
   Eles: 'Them',
-  'Em 5 s': 'Within 5 s',
+  'Em {s} s': 'Within {s} s',
   'Em recarga': 'On cooldown',
   'Engage inimigo': 'Enemy engage',
   'Este é o ponto de vista de <b>{side}</b>: aqui, "nós" é {side} e os adversários são {others}. Cada lado tem o seu relatório, feito com as gravações de todos.':
@@ -372,14 +372,14 @@ export const REPORT: Record<string, string> = {
   'Grupo junto': 'Group together',
   '{n} das {of} quedas aconteceram fora da visão de quem gravava: delas só se sabe quem caiu e quem matou.':
     "{n} of the {of} falls happened out of the recorders' view: only who fell and who killed are known.",
-  'em cima de um drop nosso: inimigos que caíram nos 5 s depois dele': 'over a drop of ours: enemies who fell in the 5 s after it',
+  'em cima de um drop nosso: inimigos que caíram nos {s} s depois dele': 'over a drop of ours: enemies who fell in the {s} s after it',
   'em cima de um engage deles: aliados mortos nele': 'over an engage of theirs: allies who died in it',
   'aliado morto fora de qualquer fase (um pick, alguém pego sozinho)': 'ally dead outside every phase (a pick, someone caught alone)',
   'retirada montada (alguém ficou a pé e morreu depois)': 'mounted retreat (someone stayed on foot and died after it)',
   'Linha tracejada: retirada montada nossa (boa parte de uma guilda montou junta sob pressão), só quando alguém ficou a pé e morreu depois. O balão diz o que o dado mostra de cada um até cair: sob dano ou CC o tempo todo, livre um tempo a pé e depois caçado, ou montou e estava a pé de novo. É fato, não erro.':
     'Dashed line: one of our mounted retreats (a good part of a guild mounted together under pressure), only when someone stayed on foot and died after it. The tooltip says what the data shows of each until they fell: under damage or CC all the while, free a while on foot and then hunted, or mounted and on foot again. A fact, not a mistake.',
-  'Caiu fora da visão de quem gravava: o jogo avisou a morte e quem matou, mas nenhum golpe, cura ou skill dos 15 s antes chegou à gravação.':
-    'Fell out of the recorders’ view: the game told the death and who killed, but no hit, heal or skill of the 15 s before reached the recording.',
+  'Caiu fora da visão de quem gravava: o jogo avisou a morte e quem matou, mas nenhum golpe, cura ou skill dos {s} s antes chegou à gravação.':
+    'Fell out of the recorders’ view: the game told the death and who killed, but no hit, heal or skill of the {s} s before reached the recording.',
   'Não precisou': 'Not needed',
   'Usou depois': 'Used later',
   'não precisou': 'not needed',
@@ -391,8 +391,8 @@ export const REPORT: Record<string, string> = {
     'Different enemies hit by the drop skills, each counted once.',
   'Inimigos onde estavam quando o drop caiu (os apagados: posição aproximada). Roda do mouse = zoom · arraste = mover · ⤢ = tela cheia.':
     'Enemies where they were when the drop landed (faded: approximate position). Mouse wheel = zoom · drag = move · ⤢ = full screen.',
-  'Inimigos que caíram (derrubados ou mortos) nos 5 s depois do drop: o que o drop converteu.':
-    'Enemies who fell (knocked down or killed) in the 5 s after the drop: what the drop converted.',
+  'Inimigos que caíram (derrubados ou mortos) nos {s} s depois do drop: o que o drop converteu.':
+    'Enemies who fell (knocked down or killed) in the {s} s after the drop: what the drop converted.',
   Jogador: 'Player',
   Jogadores: 'Players',
   Lado: 'Side',
@@ -532,7 +532,7 @@ export const REPORT: Record<string, string> = {
   'aliados ajudaram': 'allies helped',
   'as outras skills que ele usou em volta do drop (Q, W, armadura, capacete, bota, poção), com a tecla':
     'the other skills they used around the drop (Q, W, armor, helmet, boots, potion), with the key',
-  'as próprias skills nos 15 s antes': 'their own skills in the 15 s before',
+  'as próprias skills nos {s} s antes': 'their own skills in the {s} s before',
   atacante: 'attacker',
   atacantes: 'attackers',
   atingido: 'hit',
@@ -562,8 +562,8 @@ export const REPORT: Record<string, string> = {
   derrubado: 'knocked down',
   derrubados: 'knocked down',
   deslocamento: 'displacement',
-  'distância de onde estava quando o drop abriu · alcance = skill + área + a pé + bota (se pronta); passe o mouse para ver a conta · usou a 30 m+ do ponto do drop: em outro lugar · CC de outra skill atrasado: "entrou com", vale o veredito da E':
-    'distance from where they were when the drop opened · reach = skill + area + on foot + boots (if ready); hover to see the math · used 30 m+ from the drop point: somewhere else · another skill\'s CC landing late: "went in with", the E\'s verdict stands',
+  'distância de onde estava quando o drop abriu · alcance = skill + área + a pé + bota (se pronta); passe o mouse para ver a conta · usou a {m} m+ do ponto do drop: em outro lugar · CC de outra skill atrasado: "entrou com", vale o veredito da E':
+    'distance from where they were when the drop opened · reach = skill + area + on foot + boots (if ready); hover to see the math · used {m} m+ from the drop point: somewhere else · another skill\'s CC landing late: "went in with", the E\'s verdict stands',
   'do primeiro golpe visto à queda': 'from the first hit seen to the fall',
   eles: 'they',
   'em recarga': 'on cooldown',
@@ -606,15 +606,15 @@ export const REPORT: Record<string, string> = {
   'na borda: mirou mais longe (a distância vem escrita)': 'on the edge: aimed farther away (the distance is written)',
   'na fase {n}': 'in phase {n}',
   'nenhuma cura de aliado': 'no healing from allies',
-  'nenhuma skill vista nos 15 s antes': 'no skill seen in the 15 s before',
+  'nenhuma skill vista nos {s} s antes': 'no skill seen in the {s} s before',
   'nenhuma vista': 'none seen',
   ninguém: 'nobody',
   'ninguém caiu': 'nobody fell',
-  'ninguém caiu em 5 s': 'nobody fell within 5 s',
+  'ninguém caiu em {s} s': 'nobody fell within {s} s',
   'ninguém morreu': 'nobody died',
-  'nos 15 s antes da queda · % = parte do dano que ele recebeu': 'in the 15 s before the fall · % = share of the damage they took',
-  'nos 15 s antes da queda · % = parte do dano que o inimigo recebeu':
-    'in the 15 s before the fall · % = share of the damage the enemy took',
+  'nos {s} s antes da queda · % = parte do dano que ele recebeu': 'in the {s} s before the fall · % = share of the damage they took',
+  'nos {s} s antes da queda · % = parte do dano que o inimigo recebeu':
+    'in the {s} s before the fall · % = share of the damage the enemy took',
   'nossa skill (nº = ordem no drop), na cor da função: no centro do círculo, ou no começo do cone/linha (onde o jogador estava)':
     "our skill (no. = order in the drop), in the role's color: at the circle's center, or at the start of the cone/line (where the player stood)",
   'não acertou ninguém (ou acertou fora da visão de quem gravava)': "hit nobody (or hit outside the recorders' view)",
@@ -684,7 +684,7 @@ export const REPORT: Record<string, string> = {
   '{n} queimadas antes': '{n} burned before',
   '{n}ª onda': 'wave {n}',
   '{p}% de {name}': '{p}% from {name}',
-  '{x} em 5 s': '{x} within 5 s',
+  '{x} em {s} s': '{x} within {s} s',
   'Área das skills': 'Skill areas',
   Âncora: 'Anchor',
   'área da skill como o jogo desenha (círculo, cone ou linha; cone e linha saem de quem usou) · tracejada = não acertou ninguém':

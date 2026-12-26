@@ -1,6 +1,6 @@
 // Our drop inside a phase card: its facts, its charts' frames and its tables.
 
-import { type AttackReport, type PlayerReport, syncedSubgroup } from '@ang/analysis'
+import { type AttackReport, ELSEWHERE_METERS, FOLLOW_UP_MS, type PlayerReport, syncedSubgroup } from '@ang/analysis'
 import { LOCALE } from '@ang/i18n'
 import { esc } from '../format'
 import { statusOf, type Tone } from '../labels'
@@ -94,7 +94,7 @@ export function renderAttack(c: Ctx, a: AttackReport, id: string, players: Map<s
     ${fact(L('Inimigos atingidos'), String(a.enemiesHit), '', false, L('Inimigos diferentes acertados pelas skills de drop, contados uma vez cada.'))}
     ${fact(L('Dano'), dmg(c, a.damage), spreadText(c, a), false, L('Dano das skills de drop nos inimigos. "80% das miras em X m": o raio em volta do centro do drop onde caíram 80% das nossas skills; quanto menor, mais junto o drop. "Núcleo em Y m": o mesmo só para quem soltou junto no núcleo do drop (os que droparam nos mesmos 2 s com o CC); quando ele é menor, é ele que diz se o drop caiu junto.'))}
     ${groupFact(c, a, players, brawl)}
-    ${fact(L('Em 5 s'), fu.kills || fu.knockdowns ? [fu.kills ? count(c, fu.kills, 'abate', 'abates') : '', fu.knockdowns ? count(c, fu.knockdowns, 'derrubado', 'derrubados') : ''].filter(Boolean).join(' · ') : `<span class="dim">${L('ninguém caiu')}</span>`, '', false, L('Inimigos que caíram (derrubados ou mortos) nos 5 s depois do drop: o que o drop converteu.'))}
+    ${fact(L('Em {s} s', { s: FOLLOW_UP_MS / 1000 }), fu.kills || fu.knockdowns ? [fu.kills ? count(c, fu.kills, 'abate', 'abates') : '', fu.knockdowns ? count(c, fu.knockdowns, 'derrubado', 'derrubados') : ''].filter(Boolean).join(' · ') : `<span class="dim">${L('ninguém caiu')}</span>`, '', false, L('Inimigos que caíram (derrubados ou mortos) nos {s} s depois do drop: o que o drop converteu.', { s: FOLLOW_UP_MS / 1000 }))}
     ${enemyDefenseFact(c, a)}
   </div>
   <div class="viz">
@@ -239,7 +239,7 @@ function attackTables(c: Ctx, a: AttackReport, players: Map<string, PlayerReport
         <tbody>${tableRows}</tbody></table>${filterEmpty(c)}</div></figure>
     ${
       absentRows
-        ? `<figure class="panel-inset"><figcaption>${L('Quem não dropou')}${tip(L('distância de onde estava quando o drop abriu · alcance = skill + área + a pé + bota (se pronta); passe o mouse para ver a conta · usou a 30 m+ do ponto do drop: em outro lugar · CC de outra skill atrasado: "entrou com", vale o veredito da E'))}</figcaption>
+        ? `<figure class="panel-inset"><figcaption>${L('Quem não dropou')}${tip(L('distância de onde estava quando o drop abriu · alcance = skill + área + a pé + bota (se pronta); passe o mouse para ver a conta · usou a {m} m+ do ponto do drop: em outro lugar · CC de outra skill atrasado: "entrou com", vale o veredito da E', { m: ELSEWHERE_METERS }))}</figcaption>
       <div class="table-scroll"><table class="grid-table compact sequence">
         <thead><tr><th>${L('Jogador')}</th><th>${L('Função')}</th><th>Skill</th><th class="num">${L('Distância')}</th><th class="num">${L('Alcance')}</th><th>${L('Veredito')}</th></tr></thead>
         <tbody>${absentRows}</tbody></table>${filterEmpty(c)}</div></figure>`
