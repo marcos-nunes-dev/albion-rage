@@ -96,7 +96,7 @@ describe('unlistOrphans', () => {
         return { data: ids.filter((id) => linked.has(id)).map((battle_id) => ({ battle_id })) }
       }
       if (c.table === 'battles' && c.op === 'update') {
-        unlisted = [...unlisted, ...(filter(c, 'in', 'id')?.[0] as string[])]
+        unlisted = [...unlisted, ...((filter(c, 'in', 'id')?.[0] ?? []) as string[])]
         return {}
       }
     })
