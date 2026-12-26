@@ -15,6 +15,11 @@ const EARLY_SHARE = 0.25
  * numbers): no average, rank or rate against the others, theirs nor in the others'. The page script reads it.
  */
 export const MIN_ACTIVE_S = 60
+/**
+ * An average, or a skill's rhythm against the same weapon, needs this many players behind it (one other player's few
+ * uses read "W 0 × 0,6/min"). The page script reads it.
+ */
+export const PEERS_MIN = 2
 
 /** A death counts as in the fight when the player was in it (active, in sight) up to this close before it (s: the breakdown's clock). */
 const DIED_IN_FIGHT_S = 1
@@ -75,7 +80,7 @@ export function averages(all: Record<string, PlayerBreakdown>): void {
   )
   const mean = (values: (number | null | undefined)[]) => {
     const v = values.filter((x): x is number => x != null && Number.isFinite(x))
-    return v.length >= 2 ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100) / 100 : null
+    return v.length >= PEERS_MIN ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100) / 100 : null
   }
   const perMin = (x: PlayerBreakdown, v: number) => v / Math.max(1, x.activeS / 60)
   for (const b of Object.values(all)) {
@@ -165,7 +170,7 @@ export function compare(weapon: (name: string) => string | null, all: Record<str
       const rates = same
         .map((x) => x.slots.find((y) => y.key === s.key && y.spell === s.spell)?.perMin)
         .filter((v): v is number => v != null)
-      if (rates.length) s.peers = { n: rates.length, median: median(rates), best: maxOf(rates) }
+      if (rates.length >= PEERS_MIN) s.peers = { n: rates.length, median: median(rates), best: maxOf(rates) }
     }
     // a healer's overheal against the others with the same weapon (a channeled heal overheals by design)
     if (b.role === 'Cura') {

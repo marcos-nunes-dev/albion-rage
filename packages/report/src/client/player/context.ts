@@ -31,7 +31,7 @@ export const PLAYER_CONTEXT_JS = String.raw`
   const ENGAGE_NEEDS = data.engageNeedsHeal;
   const NEAR_S = data.nearS;
   /** The rules the page's texts state (analysis breakdown/notes.ts and spans.ts), interpolated, never written in. */
-  const PB_RULES = { killAssistS: data.killAssistS, killsMin: data.killsMin, dropOutputMin: data.dropOutputMin, setupMin: data.setupMin,
+  const PB_RULES = { killAssistS: data.killAssistS, killsMin: data.killsMin, dropOutputMin: data.dropOutputMin, setupMin: data.setupMin, peersMin: data.peersMin,
     overhealHigh: data.overhealHigh, awayNoteS: data.awayNoteS, awayNoteShare: data.awayNoteShare, fightHits: data.fightHits, fightGapS: data.fightGapS };
   /** A place in a ranking ("2º" / "#2"). */
   const pbPlace = (place, of) => L('{p}º', { p: place }) + '<span>' + L(' de ') + of + '</span>';

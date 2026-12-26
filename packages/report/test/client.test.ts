@@ -112,4 +112,10 @@ describe('the report page script', () => {
     expect(CLIENT_JS).not.toContain('fora da vista de quem gravava')
     expect(CLIENT_JS).toContain('x.why')
   })
+
+  // review 2026-12-25 (A4-8): a frozen report's skill rhythm against one other player of the weapon stays unsaid too
+  it("compares a skill's rhythm with the same weapon only with the analysis' PEERS_MIN behind it", () => {
+    expect(CLIENT_JS).toContain('x.peers && x.peers.n >= PB_RULES.peersMin')
+    expect(CLIENT_JS).toContain('peersMin: data.peersMin')
+  })
 })

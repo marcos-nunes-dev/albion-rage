@@ -253,7 +253,7 @@ export function notesOf(
     add(
       // their hits out of view: their casts likely were too (cast events only reach recorders nearby)
       fewHitsSeen(b) ? 'info' : 'warn',
-      `${name(s)}: ${rate(s.perMin)} usos/min; ${peers.n === 1 ? 'o outro' : `os outros ${peers.n}`} com ${weapon ?? 'a mesma arma'}: ${rate(peers.median)}/min.`,
+      `${name(s)}: ${rate(s.perMin)} usos/min; os outros ${peers.n} com ${weapon ?? 'a mesma arma'}: ${rate(peers.median)}/min.`,
       undefined,
       // the drop skill is held for the call with a count: its rhythm matters only in a brawl
       s.held ? 'brawl' : undefined,

@@ -4,6 +4,7 @@ import {
   type BreakdownPeers,
   dropShare,
   finishBreakdowns,
+  PEERS_MIN,
   type PlayerBreakdown,
   presenceShare,
   type SlotBreakdown,
@@ -286,6 +287,20 @@ describe('the drop skill', () => {
     const all = { me: bd({ slots: [e(0.8)] }), other1: bd({ slots: [e(1.7)] }), other2: bd({ slots: [e(1.7)] }) }
     finishBreakdowns(all, peers({ me: 'X', other1: 'X', other2: 'X' }))
     expect(all.me.notes.some((n) => n.text.includes('usos/min'))).toBe(false)
+  })
+
+  // review 2026-12-25 (A4-8): one other player of the same weapon with a few uses read "W 0 usos/min; o outro: 0,6/min";
+  // a weapon's rhythm needs PEERS_MIN others, as the averages do
+  it('is compared with the same weapon only with enough others behind it', () => {
+    const w = (perMin: number) => slot({ key: 'W', perMin })
+    const one = { me: bd({ slots: [w(0)] }), other1: bd({ slots: [w(0.6)] }) }
+    finishBreakdowns(one, peers({ me: 'X', other1: 'X' }))
+    expect(one.me.slots[0]?.peers).toBeNull()
+    expect(one.me.notes.some((n) => n.text.includes('usos/min'))).toBe(false)
+    const two = { me: bd({ slots: [w(0)] }), other1: bd({ slots: [w(0.6)] }), other2: bd({ slots: [w(0.8)] }) }
+    finishBreakdowns(two, peers({ me: 'X', other1: 'X', other2: 'X' }))
+    expect(two.me.slots[0]?.peers).toMatchObject({ n: PEERS_MIN, median: 0.7 })
+    expect(texts(two.me, 'warn').some((x) => x.endsWith(': 0 usos/min; os outros 2 com X: 0,7/min.'))).toBe(true)
   })
 })
 

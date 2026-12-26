@@ -61,7 +61,7 @@ export {
   OVERHEAL_HIGH,
   SETUP_MIN,
 } from './breakdown/notes'
-export { MIN_ACTIVE_S, markHitsUnseen, UNDERCOUNT_ALLIES } from './breakdown/peers'
+export { MIN_ACTIVE_S, markHitsUnseen, PEERS_MIN, UNDERCOUNT_ALLIES } from './breakdown/peers'
 export { addPresence, presenceShare } from './breakdown/presence-share'
 export { FIGHT_GAP_MS, FIGHT_HITS, fightWindows, inFightOf, NEAR_MS } from './breakdown/spans'
 export type { BreakdownAverage, BreakdownNote, BreakdownPeers, PlayerBreakdown, SlotBreakdown, Tone } from './breakdown/types'

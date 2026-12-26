@@ -31,7 +31,7 @@ export const PLAYER_SKILLS_JS = String.raw`
           + '<span class="pb-skill-name">' + h(x.extra ? x.name : x.spell ? spell(x.spell) : '—') + '</span></span></td>';
         const rate = x.extra ? (x.perMin ? x.perMin.toLocaleString(LOCALE) : dash)
           : x.key === 'C' || x.key === '2' ? dash
-            : x.perMin.toLocaleString(LOCALE) + (x.peers ? ' <span class="dim small" title="' + L('mediana de quem usou a mesma arma nesta luta') + '">· ' + L('mesma arma {v}', { v: x.peers.median.toLocaleString(LOCALE) }) + '</span>' : '');
+            : x.perMin.toLocaleString(LOCALE) + (x.peers && x.peers.n >= PB_RULES.peersMin ? ' <span class="dim small" title="' + L('mediana de quem usou a mesma arma nesta luta') + '">· ' + L('mesma arma {v}', { v: x.peers.median.toLocaleString(LOCALE) }) + '</span>' : '');
         const idle = x.extra ? dash
           : x.held && !brawl ? '<span class="pb-tag" title="' + L('skill de drop: guardar para o call é o certo; julgada pelos drops') + '">' + L('guardada p/ drop') + '</span>'
             : judged(x) ? (x.idleS ? '<b class="t-warn">' + secs(x.idleS) + '</b>' : '<span class="t-good">0 s</span>')
