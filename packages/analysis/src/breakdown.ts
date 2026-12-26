@@ -78,7 +78,11 @@ const LOW_HP_REACT_MS = 1500
 const ASSIST_MS = KILL_ASSIST_S * 1000
 /** How far back a death looks for the player's last high health. */
 const FALL_LOOKBACK_MS = 20_000
-/** Crowd control over this share of the fall to a death (or, with no high health seen, in its last seconds): nothing could be pressed. */
+/**
+ * Crowd control over this share of the fall to a death (or, with no high health seen, in its last seconds): nothing could
+ * be pressed. With ENGAGE_CC_SHARE below and evaluate/common.ts FREE_MIN_MS (1.5 s free in a drop's or defense's
+ * window): three readings of "could not act for CC", kept apart until Marcos decides whether they become one.
+ */
 const DEATH_CC_SHARE = 0.6
 const DEATH_CC_MS = 2000
 /** Held by a CC that stops casting over more than this share of an engage: nothing could be pressed in it. */

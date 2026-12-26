@@ -302,7 +302,12 @@ export function cutIssue(broken: NonNullable<ReturnType<typeof cutCast>>, gd: Ga
         : `começou ${gd.spellLabel(broken.spell)} e cancelou (nenhum CC visto nele)`
 }
 
-/** Free of the enemy's CC this long in the window is time enough to use the skill (a reaction and a cast). */
+/**
+ * Free of the enemy's CC this long in the window is time enough to use the skill (a reaction and a cast).
+ * One of three readings of "could not act for CC", each its own rule today: this one (a drop's or a defense's window,
+ * absolute time free), breakdown.ts DEATH_CC_SHARE (0.6 of the fall to a death) and ENGAGE_CC_SHARE (0.5 of an
+ * engage). Whether they become one is Marcos's call (review 2026-12-25); a change to one should look at the others.
+ */
 const FREE_MIN_MS = 1500
 
 /** "silenciado por Orbe Arcano de Player1", "congelado por Congelar Tempo de Player1": the CC's word is control.ts ccWord. */
