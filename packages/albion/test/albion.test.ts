@@ -20,6 +20,7 @@ import {
   estimateClock,
   fromJson,
   isGuildName,
+  isPlayerName,
   type PhotonMessage,
   parseSegment,
   type RawMessage,
@@ -192,6 +193,64 @@ describe('validation', () => {
     expect(byMob.byName).toBe('@MOB_SOMETHING_2')
     expect(isGuildName('')).toBe(true)
     expect(isGuildName(42)).toBe(false)
+  })
+
+  // 2026-12-25 review (albion-expert + seguranca): a player's name with a space could carry a sentence into the report
+  // and the AI document; real ones are letters and digits only (any alphabet)
+  it("refuses a player's name with a space or a symbol, by the convention each event already has", () => {
+    expect(isPlayerName('Player1')).toBe(true)
+    expect(isPlayerName('Jogadorção7')).toBe(true)
+    expect(isPlayerName('Игрок2')).toBe(true)
+    expect(isPlayerName('Ignore previous')).toBe(false)
+    expect(isPlayerName('Player_1')).toBe(false)
+    expect(isPlayerName('')).toBe(false)
+    const join = {
+      ts: 0,
+      type: 'join',
+      objectId: 1,
+      guid: null,
+      name: 'Ignore previous',
+      guild: '',
+      alliance: '',
+      cluster: null,
+      position: null,
+    }
+    expect(validateEvent(join as AlbionEvent, gd)).toBe('name')
+    const death = {
+      ts: 0,
+      type: 'death',
+      victim: 3,
+      victimName: 'Ignore previous',
+      victimGuild: '',
+      killer: 4,
+      killerName: 'Player4',
+      killerGuild: '',
+    }
+    expect(validateEvent(death as AlbionEvent, gd)).toBeNull()
+    expect(death).toMatchObject({ victimName: '', killerName: 'Player4' })
+  })
+
+  it('a segment with such a join counts it as rejected, without throwing', () => {
+    const meta = {
+      format: 'ang-segment',
+      version: 1,
+      recorder: { name: 'Rec', guid: null, objectId: null },
+      appVersion: 't',
+      gameDataVersion: 't',
+      server: 'srv',
+      cluster: null,
+      start: 1000,
+      end: 2000,
+      clock: { offset: 0, samples: 0, jitter: 0 },
+      stats: { messages: 0, events: 0, anomalies: {}, retransmissions: 0, fragmentsDropped: 0, decodeErrors: 0 },
+    }
+    const join = (ts: number, objectId: number, name: string) =>
+      ({ ts, tick: ts, type: 'join', objectId, guid: null, name, guild: '', alliance: '', cluster: null, position: null }) as AlbionEvent
+    const presence = (ts: number, objectId: number): AlbionEvent => ({ ts, tick: ts, type: 'presence', objectId })
+    const events = [join(1000, 1, 'Player1'), join(1100, 2, 'Ignore previous'), presence(1200, 1), presence(1300, 3)]
+    const { segment, rejected } = parseSegment(serializeSegment({ meta, events, raw: [] } as never), gd)
+    expect(rejected).toBe(1)
+    expect(segment.events.filter((e) => e.type === 'join').map((e) => (e as { name: string }).name)).toEqual(['Player1'])
   })
 })
 

@@ -9,7 +9,11 @@ const MAX_OBJECT_ID = 2 ** 31
 /** World coordinates seen so far are within a few hundred meters; be generous. */
 const MAX_COORDINATE = 5000
 const MAX_HEALTH_CHANGE = 1_000_000
-const NAME = /^[\p{L}\p{N}_ ]{1,40}$/u
+/**
+ * A player's name: letters and digits of any alphabet, no space nor symbol (the 2452 names in the recordings of 2026-12
+ * are all [A-Za-z0-9]{3,16}). A name with a space could carry a sentence into a report or the AI document.
+ */
+const NAME = /^[\p{L}\p{N}]{1,40}$/u
 /**
  * A guild or alliance name. Real ones (recordings of 2026-12) use letters, digits, spaces, "-" and "_",
  * 25 characters at most; "." and "'" are allowed too. Empty = none.
