@@ -27,6 +27,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const access = await sessionAccess(id)
   if (access.state === 'locked') return textResponse(t('Relatório protegido por senha.'), 403)
   if (access.state !== 'open') return textResponse(t('Relatório não encontrado.'), 404)
+  // A protected report is read with the password cookie: a page elsewhere could fetch() it (same-site, the
+  // cookie goes along) and read the body, which no CSP of this response guards. Only a navigation or a
+  // frame gets it; a browser that sends no Sec-Fetch-Dest (old ones, tools) still does. The tabs (./aba)
+  // and the AI document have no protected form: ./aba refuses a protected session, and sessions have no /ia.
+  if (access.protected && !openedAsPage(request)) return textResponse(t('Relatório protegido por senha.'), 403)
   const site = !access.protected
   const page = await cachedHtml(`session|${lang}|${id}|${access.version}|${site ? 'site' : 'inline'}`, async () => {
     const report = await access.load()
@@ -34,5 +39,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       ? reportHtml(report, [], undefined, undefined, site ? { panelsUrl: `/sessoes/${id}/relatorio/aba` } : undefined, lang)
       : null
   })
-  return page ? cachedHtmlResponse(page, { origin: await siteOrigin() }) : textResponse(t('Relatório não encontrado.'), 404)
+  // made for the opaque origin of its frame (tabs fetched with cors, nothing saved as the site): opened in a
+  // tab of its own, it keeps one
+  return page ? cachedHtmlResponse(page, { origin: await siteOrigin(), sandbox: true }) : textResponse(t('Relatório não encontrado.'), 404)
+}
+
+/** Asked as a page to show (a tab, a frame), not read by a script; a request that doesn't say passes. */
+function openedAsPage(request: Request): boolean {
+  const dest = request.headers.get('sec-fetch-dest')
+  return dest == null || dest === 'document' || dest === 'iframe'
 }

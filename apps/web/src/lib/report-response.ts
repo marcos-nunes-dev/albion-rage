@@ -196,13 +196,27 @@ export const keepUnlessFallback = (read: { fallback: boolean }, html: string | n
  * chart library's file and the tabs fetched when opened (and the site's address by name: a sandboxed
  * frame's origin is opaque).
  */
-const csp = (self: boolean, origin = '') =>
-  `default-src 'none'; script-src 'unsafe-inline'${self ? ` 'self'${origin && ` ${origin}`}` : ''};${self ? ` connect-src 'self'${origin && ` ${origin}`};` : ''} style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https://render.albiononline.com; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`
+const csp = (self: boolean, origin = '', sandbox = false) =>
+  `default-src 'none'; script-src 'unsafe-inline'${self ? ` 'self'${origin && ` ${origin}`}` : ''};${self ? ` connect-src 'self'${origin && ` ${origin}`};` : ''} style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https://render.albiononline.com; base-uri 'none'; form-action 'none'; frame-ancestors 'self'${sandbox ? `; ${SANDBOX}` : ''}`
+
+/**
+ * A page made for an opaque origin (it runs in the site's sandboxed frame) keeps one when opened in a tab
+ * of its own too: its script never runs as the site's origin, with the site's cookies and storage. Links
+ * still open (popups, out of the sandbox) and its exports still download. Never `allow-same-origin`: that
+ * would hand the page the site's origin back.
+ */
+const SANDBOX = 'sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads'
 
 const HTML_HEADERS = {
   'Content-Type': 'text/html; charset=utf-8',
   'Cache-Control': 'private, no-store',
   'X-Content-Type-Options': 'nosniff',
+}
+
+export interface HtmlOptions {
+  origin?: string
+  cors?: boolean
+  sandbox?: boolean
 }
 
 /**
@@ -211,18 +225,22 @@ const HTML_HEADERS = {
  */
 export function cachedHtmlResponse(
   gz: Buffer,
-  /** origin: the site's address, for a page shown in a sandboxed frame; cors: a tab such a page fetches. */
-  options: { origin?: string; cors?: boolean } = {},
+  /**
+   * origin: the site's address, for a page shown in a sandboxed frame; cors: a tab such a page fetches;
+   * sandbox: the page keeps an opaque origin even opened top-level (only a page that needs nothing of the
+   * site's origin: a battle's report saves corrections and fetches its tabs as the site).
+   */
+  options: HtmlOptions = {},
 ): Response {
   return htmlResponse(new Uint8Array(gunzipSync(gz)) as Uint8Array<ArrayBuffer>, options)
 }
 
 /** A report's HTML (or a part of it) with the headers that keep it isolated (cachedHtmlResponse's options). */
-export function htmlResponse(html: string | Uint8Array<ArrayBuffer>, options: { origin?: string; cors?: boolean } = {}): Response {
+export function htmlResponse(html: string | Uint8Array<ArrayBuffer>, options: HtmlOptions = {}): Response {
   return new Response(html, {
     headers: {
       ...HTML_HEADERS,
-      'Content-Security-Policy': csp(true, options.origin),
+      'Content-Security-Policy': csp(true, options.origin, options.sandbox),
       ...(options.cors ? { 'Access-Control-Allow-Origin': '*' } : {}),
     },
   })
