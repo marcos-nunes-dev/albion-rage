@@ -6,11 +6,14 @@ import {
   alliancesOf,
   type BattleReport,
   type BattleSummary,
+  battleDrops,
   battleSideNames,
   damageLostIn,
   damageSeconds,
   dropsOf,
+  dropTallyOf,
   MAX_LOST_SHARE,
+  NOT_GRADED,
   pressureOf,
   scoreOf,
   sideNameOf,
@@ -22,7 +25,7 @@ import { ECHARTS_STUB, loadPage } from './dom'
 import { readSide, scaledSegments } from './scaled'
 
 /** The script's own functions, reached from outside its scope (added at its end, for this test only). */
-const EXPOSED = ['score', 'dropTally', 'playersIn', 'metricsIn', 'alliancesOf', 'sideNameOf', 'presenceOf', 'damageSecs']
+const EXPOSED = ['score', 'dropTally', 'dropTallyOf', 'playersIn', 'metricsIn', 'alliancesOf', 'sideNameOf', 'presenceOf', 'damageSecs']
 
 type Fn = (...args: unknown[]) => unknown
 
@@ -105,6 +108,45 @@ describe.each(['count', 'brawl'] as ScaledStyle[])("the page script's recount of
     expect(after.judged).toBe(before.judged - 1)
     expect(after.graded).toBeLessThan(before.graded)
   })
+
+  // review 2026-12-25 (uma-verdade Q1): the page counted a few's own damage (a solo bomb next to another front's drop)
+  // as a drop, and judged a drop whose players all read without a count; the analysis did neither. The payload carries
+  // `few`, the page counts with the analysis' own dropTallyOf
+  it.runIf(style === 'count')(
+    "counts a stretch's drops with the analysis' own tally: no few, no drop of brawlers only",
+    async () => {
+      const own = structuredClone(report)
+      const ob = own.battles[0] as BattleSummary
+      const phases = ob.engagements.flatMap((e) => e.phases)
+      const few = phases.find((p) => p.attack && !p.attack.otherGroup && !p.attack.burst && p.attack.players.length)
+      expect(few).toBeDefined()
+      if (few) few.few = true
+      const html = renderReport(own, [], { echartsSource: ECHARTS_STUB, panelsUrl: '/painel' }).replace(
+        /\}\)\(\);\s*<\/script>\s*<\/body>/,
+        `window.__ang = { ${EXPOSED.join(', ')}, data };
+})();</script></body>`,
+      )
+      const page = await loadPage(html, own)
+      expect(page.errors).toEqual([])
+      const ang = (page.dom.window as unknown as { __ang: Record<string, unknown> }).__ang
+      type Phase = { few?: boolean; attack?: { players: { name: string }[] } }
+      const data = (ang.data as { battles: (typeof battle & { phases: Phase[] })[] }).battles[0] as typeof battle & { phases: Phase[] }
+      expect(data.phases.filter((p) => p.few)).toHaveLength(1)
+      const t = (ang.dropTally as Fn)(data, whole()) as ReturnType<typeof dropTallyOf>
+      expect(t).toEqual(battleDrops(ob))
+      expect(battleDrops(ob).drops).toBe(dropsOf(b).drops - 1)
+      // a drop whose players all brawled: shown, judged in none (battleDrops' fightLens), in the page's own copy too
+      const brawler = (name: string) => name.startsWith('~')
+      const brawled = structuredClone(data.phases)
+      const drop = brawled.find((p) => !p.few && p.attack && p.attack.players.length)
+      for (const r of drop?.attack?.players ?? []) r.name = `~${r.name}`
+      const notGraded = (ang.data as { notGraded: string[] }).notGraded
+      const script = ang.dropTallyOf as typeof dropTallyOf
+      expect(script(brawled as never, brawler, notGraded)).toEqual(dropTallyOf(brawled as never, brawler, [...NOT_GRADED]))
+      expect(script(brawled as never, brawler, notGraded).judged).toBe(t.judged - 1)
+    },
+    120_000,
+  )
 
   // a stretch's side names are recounted in the page with the analysis' rule (side-names.ts): the whole fight
   // recounted gives the recorded names, and a third party that barely fought stays out the same way

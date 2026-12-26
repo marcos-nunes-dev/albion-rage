@@ -87,6 +87,8 @@ export function phaseData(c: Ctx, b: BattleSummary, bi: number, p: PhaseReport, 
     clock: c.clock(p.at),
     label: L(KIND[p.kind]?.label ?? p.kind),
     ...(p.front ? { front: p.front } : {}),
+    // a few's own damage in another front's drop: shown, no drop (dropTallyOf, the kinds' count)
+    ...(p.few ? { few: true } : {}),
     ...stripOf(c, p),
     tally: Object.fromEntries(playerTally(c, [p])),
     attack: p.attack && {

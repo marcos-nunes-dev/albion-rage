@@ -2,7 +2,16 @@
 // It runs in the script's one scope, after the parts before it (client.ts lists the order). Plain JavaScript
 // in a string: no backticks.
 
-export const OVERVIEW_NUMBERS_JS = String.raw`
+import { dropTallyOf } from '@ang/analysis'
+
+// the analysis' own drop tally (totals.ts dropTallyOf), its source put in the script: never rewritten here
+const DROP_TALLY_OF_JS = `
+  const dropTallyOf = (${dropTallyOf.toString()});
+`
+
+export const OVERVIEW_NUMBERS_JS =
+  DROP_TALLY_OF_JS +
+  String.raw`
   // --- the numbers of the stretch shown -------------------------------------------------------
   // Cards, us × them, players and comps are drawn here from the data: for the whole fight, or for
   // the stretch picked on the fight chart (each player's numbers come per time slice).
@@ -109,20 +118,7 @@ export const OVERVIEW_NUMBERS_JS = String.raw`
   function dropTally(battle, range) {
     const own = settingsOf(battle);
     if (!range && battle.drops && !own.mode && !Object.keys(own.players).length) return battle.drops;
-    const out = { drops: 0, judged: 0, good: 0, graded: 0, excused: 0 };
-    for (const p of phasesIn(battle, range)) {
-      if (!p.attack) continue;
-      out.drops++;
-      if (p.attack.otherGroup || p.attack.burst) continue;
-      out.judged++;
-      for (const r of p.attack.players) {
-        if (lensOf(battle, r.name) === 'brawl') continue;
-        if (NOT_GRADED.has(r.status)) { if (r.status !== 'anchor') out.excused++; continue; }
-        out.graded++;
-        if (r.status === 'ok' && !r.outlier && !r.wrongDirection) out.good++;
-      }
-    }
-    return out;
+    return dropTallyOf(phasesIn(battle, range), (name) => lensOf(battle, name) === 'brawl', data.notGraded);
   }
 
   function kpisView(battle, range, players) {
@@ -135,7 +131,8 @@ export const OVERVIEW_NUMBERS_JS = String.raw`
       if (r.castMs == null && r.status === 'notUsed') missedChance++;
     }
     const dt = dropTally(battle, range);
-    const kinds = ['attack', 'counter', 'trade', 'defense'].map((k) => [k, phases.filter((p) => p.kind === k).length]).filter((x) => x[1] > 0)
+    // a few's own damage next to another front's drop (analysis phases.ts few) is shown, never counted as a drop
+    const kinds = ['attack', 'counter', 'trade', 'defense'].map((k) => [k, phases.filter((p) => p.kind === k && !p.few).length]).filter((x) => x[1] > 0)
       .map((x) => '<span class="kind-' + x[0] + '">' + x[1] + ' ' + KINDS[x[0]][x[1] === 1 ? 0 : 1] + '</span>').join('');
     const ours = players.filter((p) => p.friendly);
     // our side's "visto" on average: the analysis' own for the whole fight (totals.ts), else over the stretch's allies

@@ -4,7 +4,7 @@
 // saved before its field existed (the frozen ones), from what that report already had: a reader does
 // `b.score ?? battleScore(b)` through the `*Of` helpers and never computes it its own way.
 
-import { NO_DATA, tally, VIEW_METERS } from './evaluate'
+import { NO_DATA, NOT_GRADED, VIEW_METERS } from './evaluate'
 import { SEEN_PARTIAL } from './presence'
 import type { BattleSummary } from './report'
 import { maxOf, minOf } from './util'
@@ -89,30 +89,64 @@ export interface DropTally {
 /**
  * The drop accuracy: each judged drop's grade (tally) summed. In a mixed fight whoever played without a count
  * (styles.ts: brawl) is out of the drops, as on the page; the page script does the same for a stretch or a
- * reader's own setup of who played which way.
+ * reader's own setup of who played which way, with dropTallyOf itself.
  */
 export function battleDrops(b: Pick<BattleSummary, 'engagements' | 'style'>): DropTally {
-  const out: DropTally = { drops: 0, judged: 0, good: 0, graded: 0, excused: 0 }
-  // read without a count (the whole fight, or their group in a mixed one): no drops of theirs judged, as on the page
-  const brawler = (name: string) => fightLens(b, name) === 'brawl'
-  for (const e of b.engagements)
-    for (const p of e.phases) {
-      const a = p.attack
-      // a few's own damage (a solo bomb next to another guild's drop) is no drop of ours
-      if (!a || p.few) continue
-      out.drops++
-      // another group's drop, or a burst that was no drop (judgeDrops): nobody judged
-      if (a.otherGroup || a.burst) continue
-      // a fight read without a count judges no drop: a synced core of a brawl is only shown (albion-expert, 2026-12-21:
-      // a brawl gaining a "drop julgado" with a "não usou"); a mixed fight's drop counts when one of its counters is in it
-      const counted = a.players.filter((x) => !brawler(x.name))
-      if (!counted.length) continue
-      out.judged++
-      const t = tally(counted)
-      out.good += t.good
-      out.graded += t.graded
-      out.excused += t.excused
+  return dropTallyOf(
+    b.engagements.flatMap((e) => e.phases),
+    (name) => fightLens(b, name) === 'brawl',
+    [...NOT_GRADED],
+  )
+}
+
+/** A drop's player as dropTallyOf reads it. */
+interface DropTallyRow {
+  name: string
+  status: string
+  outlier?: unknown
+  wrongDirection?: unknown
+}
+/** A phase as dropTallyOf reads it: the report's PhaseReport, or the page script's phase data. */
+export interface DropTallyPhase {
+  few?: boolean
+  attack?: { otherGroup?: unknown; burst?: unknown; players: readonly DropTallyRow[] } | null
+}
+
+/**
+ * The drop tally of some phases (battleDrops: the whole fight; the page: a stretch, a reader's own lens), the one
+ * count of drops, judged drops and their players (evaluate tally: right = ok, no outlier, the right way; the
+ * NOT_GRADED statuses left out, the anchor not even as excused). `brawler`: read without a count (fightLens). Its source
+ * is put in the page script (report client/overview/numbers.ts), so it names nothing outside itself.
+ */
+export function dropTallyOf(
+  phases: readonly DropTallyPhase[],
+  brawler: (name: string) => boolean,
+  notGraded: readonly string[],
+): DropTally {
+  const out = { drops: 0, judged: 0, good: 0, graded: 0, excused: 0 }
+  for (let i = 0; i < phases.length; i++) {
+    const p = phases[i] as DropTallyPhase
+    const a = p.attack
+    // a few's own damage (a solo bomb next to another guild's drop) is no drop of ours
+    if (!a || p.few) continue
+    out.drops++
+    // another group's drop, or a burst that was no drop (judgeDrops): nobody judged
+    if (a.otherGroup || a.burst) continue
+    // a fight read without a count judges no drop: a synced core of a brawl is only shown (albion-expert, 2026-12-21:
+    // a brawl gaining a "drop julgado" with a "não usou"); a mixed fight's drop counts when one of its counters is in it
+    const counted = a.players.filter((x) => !brawler(x.name))
+    if (!counted.length) continue
+    out.judged++
+    for (let j = 0; j < counted.length; j++) {
+      const r = counted[j] as DropTallyRow
+      if (notGraded.indexOf(r.status) >= 0) {
+        if (r.status !== 'anchor') out.excused++
+        continue
+      }
+      out.graded++
+      if (r.status === 'ok' && !r.outlier && !r.wrongDirection) out.good++
     }
+  }
   return out
 }
 
