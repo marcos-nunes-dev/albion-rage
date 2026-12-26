@@ -69,16 +69,16 @@ type Phase = {
 }
 
 /**
- * The enemies killed within 5 s of OUR drops (the ones dropsOf counts: never another group's drop, a burst or a few),
- * each death once: two drops' windows overlap and the same death was counted in both (2026-12-25 review: 52 "abates
- * até 5 s depois" in a fight of 38 kills). Older reports without the falls: their count, never past our kills.
+ * The enemies killed within 5 s of the drops the card's "Drops" counts (dropsOf: every attack phase but a few), each
+ * death once: two drops' windows overlap and the same death was counted in both (2026-12-25 review: 52 "abates até
+ * 5 s depois" in a fight of 38 kills). Older reports without the falls: their count, never past our kills.
  */
 export function dropKills(phases: readonly Phase[], ourKills: number): number {
   const seen = new Set<string>()
   let older = 0
   for (const p of phases) {
     const a = p.attack
-    if (!a || p.few || a.otherGroup || a.burst) continue
+    if (!a || p.few) continue
     if (!a.followUp.falls) {
       older += a.followUp.kills
       continue

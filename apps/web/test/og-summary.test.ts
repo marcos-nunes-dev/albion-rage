@@ -114,7 +114,7 @@ describe('the kills after our drops on the preview', () => {
         ...extra,
       },
     }) as never
-  it('each death once, only our drops, never past our kills', () => {
+  it('each death once, the drops the card counts (never a few), never past our kills', () => {
     const phases = [
       drop(10_000, [
         ['Foe1', 2000],
@@ -126,8 +126,10 @@ describe('the kills after our drops on the preview', () => {
         ['Foe3', 2000],
       ]),
       drop(30_000, [['Foe4', 1000]], { otherGroup: true }),
+      // a few (a solo bomb of another front): no drop, its kill not counted
+      { ...drop(40_000, [['Foe5', 1000]]), few: true } as never,
     ]
-    expect(dropKills(phases, 99)).toBe(3)
+    expect(dropKills(phases, 99)).toBe(4)
     expect(dropKills(phases, 2)).toBe(2)
   })
 })
