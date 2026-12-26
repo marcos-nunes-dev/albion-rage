@@ -5,7 +5,7 @@ import { VIEW_METERS } from '../evaluate/types'
 import { SEEN_BARELY, SEEN_PARTIAL, SEEN_WELL, type Span, total } from '../presence'
 import { overhealShare } from '../util'
 import { BATTLE_MOUNT, comparableRole, type PlayerRole, ROLE_PLURAL } from '../weapon-roles'
-import { MIN_ACTIVE_S } from './peers'
+import { fewHitsSeen, MIN_ACTIVE_S } from './peers'
 import {
   type BreakdownNote,
   dropShare,
@@ -160,7 +160,7 @@ export function notesOf(
     const share = b.kills.took / b.kills.of
     const peer = b.kills.peer
     const tone =
-      b.role !== 'Dano'
+      b.role !== 'Dano' || fewHitsSeen(b)
         ? 'info'
         : peer != null
           ? (peerTone(share, peer) ?? 'info')
@@ -250,7 +250,8 @@ export function notesOf(
     const most = s.recastS ? 60 / s.recastS : Number.POSITIVE_INFINITY
     if (!peers || s.perMin >= Math.min(peers.median, most) * 0.6 || peers.median < 0.5) continue
     add(
-      'warn',
+      // their hits out of view: their casts likely were too (cast events only reach recorders nearby)
+      fewHitsSeen(b) ? 'info' : 'warn',
       `${name(s)}: ${rate(s.perMin)} usos/min; ${peers.n === 1 ? 'o outro' : `os outros ${peers.n}`} com ${weapon ?? 'a mesma arma'}: ${rate(peers.median)}/min.`,
       undefined,
       // the drop skill is held for the call with a count: its rhythm matters only in a brawl

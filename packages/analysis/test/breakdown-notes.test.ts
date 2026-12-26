@@ -289,6 +289,29 @@ describe('the drop skill', () => {
   })
 })
 
+// a short fight: 8 casts of damaging skills with 0 damage seen never reaches hitsUnseen's 20 casts, yet their hits were
+// out of view (2026-12-24 review: "Participou de 0 dos 6 abates" and "Q 4,1 usos/min" read warnings)
+describe('a damage dealer with almost no damage seen', () => {
+  it('is never faulted on kills or on the weapon rhythm', () => {
+    const q = (perMin: number) => slot({ perMin })
+    const blind = { damage: 0, healing: 0, overheal: 0, selfHealing: 0, taken: 2000, ccS: 0, casts: 8, potions: 0, deaths: 0 }
+    const all = {
+      me: bd({ totals: blind, slots: [q(1)], kills: { took: 0, of: 6 } }),
+      seen: bd({ slots: [q(1)], kills: { took: 0, of: 6 } }),
+      other1: bd({ slots: [q(5)] }),
+      other2: bd({ slots: [q(5)] }),
+    }
+    finishBreakdowns(all, peers({ me: 'X', seen: 'X', other1: 'X', other2: 'X' }))
+    expect(all.me.hitsUnseen).toBeFalsy()
+    expect(texts(all.me, 'warn')).toEqual([])
+    expect(texts(all.me, 'info').some((x) => x.startsWith('Participou de 0 dos 6 abates'))).toBe(true)
+    expect(texts(all.me, 'info').some((x) => x.includes('usos/min'))).toBe(true)
+    // the same numbers with their damage seen: both are faults
+    expect(texts(all.seen, 'warn').some((x) => x.startsWith('Participou de 0 dos 6 abates'))).toBe(true)
+    expect(texts(all.seen, 'warn').some((x) => x.includes('usos/min'))).toBe(true)
+  })
+})
+
 describe('what had no data', () => {
   it('is said with the nudge to record, never hidden', () => {
     const all = { me: bd({ noData: 2 }), seen: bd() }

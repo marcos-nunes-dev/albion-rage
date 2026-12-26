@@ -48,6 +48,12 @@ export function earlyDeaths(all: Record<string, PlayerBreakdown>): void {
 const UNSEEN_CASTS = 20
 const UNSEEN_DAMAGE = 500
 /**
+ * A damage dealer with less damage seen than UNSEEN_DAMAGE: too little of their hits reached the recordings to fault
+ * what follows from them (kills, the weapon's rhythm), hitsUnseen or not (a short fight never reaches UNSEEN_CASTS:
+ * 2026-12-24 review, "0 de dano em 8 casts" read a warning on its kills). Without data, never a fault.
+ */
+export const fewHitsSeen = (b: PlayerBreakdown): boolean => b.role === 'Dano' && b.totals.damage < UNSEEN_DAMAGE
+/**
  * Players in the fight (both sides) per recorder of the whole fight from which the recorders can miss part
  * of it: one recorder misses part of a 100-player fight, three see most of a 200-player one.
  */
