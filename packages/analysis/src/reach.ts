@@ -20,8 +20,12 @@ export interface Reach {
   area: number
   /** Ground covered on foot in `seconds`. */
   walk: number
-  /** Gained with the boots (0 when on cooldown or none seen). */
+  /**
+   * Gained with the boots (0 when on cooldown or none seen). Blaming, always 0: nobody is asked to use the boots to
+   * reach a drop (albion-expert, 2026-12-25); `bootsLeftOut` then says they were there and not counted.
+   */
   boots: number
+  bootsLeftOut?: true
   bootsSpell: string | null
   bootsState: CooldownState | null
   /** Time the drop allowed to get there (s). */
@@ -71,6 +75,11 @@ export function skillReach(gd: GameData, spell: string, use: ReachUse): { range:
 
 const SHOES: Pick<Role, 'drop'> = { drop: { slots: ['shoes'], spells: [], any: false } }
 
+/**
+ * How far from the drop `p` could have taken part in it (m). `use` (skillReach's): blaming ("dava para chegar", "podia
+ * parar o engage") reads the smaller skill and never the boots; crediting the larger, with the boots not seen on
+ * cooldown (ready, maybe, unknown: uncertainty never blames, but may credit).
+ */
 export function dropReach(
   p: Player,
   role: Pick<Role, 'drop'>,
@@ -79,12 +88,13 @@ export function dropReach(
   world: World,
   gd: GameData,
   coverageMs: number,
+  use: ReachUse,
 ): Reach {
   // the player's own skill (a comp's generic name like SHAPESHIFT has no range)
   const own = dropSpells(p, role, gd)
   const spell = own.names[0] ?? own.prefixes[0] ?? null
-  // how far they could have dropped from: "dava para chegar" blames, so the smaller reading
-  const { range: skill, area } = spell ? skillReach(gd, spell, 'blame') : { range: 0, area: 0 }
+  // how far they could have dropped from (blaming: the smaller reading)
+  const { range: skill, area } = spell ? skillReach(gd, spell, use) : { range: 0, area: 0 }
   // held in place by their CC (a root, a freeze) part of that time: they walked only the rest, and dashed only if free
   const heldS = Math.min(seconds, heldInPlaceMs(world, p, at, at + seconds * 1000, gd) / 1000)
   const free = seconds - heldS
@@ -93,8 +103,21 @@ export function dropReach(
   const bootsSpell = dropSpells(p, SHOES, gd).prefixes[0] ?? null
   const bootsReach = bootsSpell ? gd.spellReach(bootsSpell) : null
   const bootsState = bootsSpell ? cooldownAt(p, SHOES, at, world, gd, coverageMs).state : null
+  // the boots when not seen on cooldown and free to dash; blaming, never (a 'maybe'/'unknown' once counted too)
   const usable = bootsReach != null && bootsState !== 'cooldown' && free > 0
-  const boots = !usable ? 0 : bootsReach.dash || BASE_SPEED_MPS * bootsReach.speedBonus * Math.min(free, bootsReach.speedSeconds)
+  const gain = !usable ? 0 : bootsReach.dash || BASE_SPEED_MPS * bootsReach.speedBonus * Math.min(free, bootsReach.speedSeconds)
+  const boots = use === 'credit' ? gain : 0
 
-  return { total: skill + area + walk + boots, skill, area, walk, boots, bootsSpell, bootsState, seconds, ...(heldS > 0 ? { heldS } : {}) }
+  return {
+    total: skill + area + walk + boots,
+    skill,
+    area,
+    walk,
+    boots,
+    ...(use === 'blame' && gain > 0 ? { bootsLeftOut: true as const } : {}),
+    bootsSpell,
+    bootsState,
+    seconds,
+    ...(heldS > 0 ? { heldS } : {}),
+  }
 }

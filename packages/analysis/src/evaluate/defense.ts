@@ -1389,7 +1389,8 @@ function engageStoppers(
     // the CC has to land on the enemies opening the engage: measured to where they were as it opened
     // (unseen engagers or tank: not claimed)
     const distance = distanceTo(engagerPoints, trackAt(positions(world).get(p.name), burst.start, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS))
-    const reach = dropReach(p, E, burst.start, STOP_WINDOW_MS / 1000 - 1, world, gd, coverage).total
+    // "podia parar" blames: the blame reach (no boots)
+    const reach = dropReach(p, E, burst.start, STOP_WINDOW_MS / 1000 - 1, world, gd, coverage, 'blame').total
     if (distance != null && distance <= reach) could.push({ player: p, spell, distance, reach })
   }
   return {

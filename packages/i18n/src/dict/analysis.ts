@@ -151,6 +151,8 @@ const reach = (sum: string, tr: (s: string) => string): string =>
       if (m) return `${m[1]} m on foot in ${m[2]} s`
       m = /^(.+) em recarga$/.exec(x)
       if (m) return `${tr(m[1] as string)} on cooldown`
+      m = /^(.+) fora da conta$/.exec(x)
+      if (m) return `${tr(m[1] as string)} not counted`
       m = /^(.+) ([\d.]+) m$/.exec(x)
       if (m) return `${tr(m[1] as string)} ${m[2]} m`
       return tr(x)
@@ -347,6 +349,10 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [
     /^estava a ([\d.]+) m do drop \(alcance ≈ ([\d.]+) m: (.+)\): não dava para chegar$/,
     (m, tr) => `was ${m[1]} m from the drop (reach ≈ ${m[2]} m: ${reach(m[3] as string, tr)}): couldn't make it`,
+  ],
+  [
+    /^estava a ([\d.]+) m do drop: só chegava com a bota \((.+); alcance ≈ ([\d.]+) m sem ela\)$/,
+    (m, tr) => `was ${m[1]} m from the drop: only in reach with the boots (${tr(m[2] as string)}; reach ≈ ${m[3]} m without them)`,
   ],
   [/^acertou (.+), alvo do drop, durante o drop: estava perto$/, 'hit $1, a target of the drop, during it: was close'],
   [/^estava a ([\d.]+) m do drop, dava para chegar \(alcance ≈ ([\d.]+) m\)$/, 'was $1 m from the drop, within reach (reach ≈ $2 m)'],

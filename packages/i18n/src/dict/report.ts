@@ -567,6 +567,7 @@ export const REPORT: Record<string, string> = {
   'do primeiro golpe visto à queda': 'from the first hit seen to the fall',
   eles: 'they',
   'em recarga': 'on cooldown',
+  'fora da conta': 'not counted',
   'em {n}': 'on {n}',
   empurrado: 'knocked back',
   empurrão: 'knockback',

@@ -567,18 +567,21 @@ export function evaluateAttack(
         continue
       }
       // where they were when the drop opened, and how far they could have come to drop: skill range +
-      // area + on foot in DROP_JOIN_SECONDS + boots (when ready). Farther: out of the drop.
+      // area + on foot in DROP_JOIN_SECONDS (the blame reach: never the boots). Farther: out of the drop.
       const away = distanceTo(dropPoints, trackAt(positions(world).get(p.name), opened, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS))
-      const reach = dropReach(p, role, opened, DROP_JOIN_SECONDS, world, gd, coverage)
+      const reach = dropReach(p, role, opened, DROP_JOIN_SECONDS, world, gd, coverage, 'blame')
       const limit = role.reachMeters ?? reach.total
       const placed = { distance: away, reach }
       const { status, cooldown, issue } = absent
       if (away != null && away > limit) {
+        // within reach only with the boots (crediting: not seen on cooldown): said, never blamed (albion-expert, 2026-12-25)
+        const boots = role.reachMeters || !reach.bootsSpell ? 0 : dropReach(p, role, opened, DROP_JOIN_SECONDS, world, gd, coverage, 'credit').boots
         const why = role.reachMeters ? `alcance ~${limit} m` : `alcance ≈ ${limit.toFixed(1)} m: ${describeReach(reach, gd)}`
-        results.push({
-          ...emptyResult(p, role, 'far', `estava a ${away.toFixed(1)} m do drop (${why}): não dava para chegar`, cooldown),
-          ...placed,
-        })
+        const text =
+          boots > 0 && away <= limit + boots
+            ? `estava a ${away.toFixed(1)} m do drop: só chegava com a bota (${gd.spellLabel(reach.bootsSpell as string)}; alcance ≈ ${limit.toFixed(1)} m sem ela)`
+            : `estava a ${away.toFixed(1)} m do drop (${why}): não dava para chegar`
+        results.push({ ...emptyResult(p, role, 'far', text, cooldown), ...placed })
         continue
       }
       // nobody saw where they were, but they were hitting an enemy of the drop in it: close, proven
@@ -2049,7 +2052,15 @@ function describeReach(r: Reach, gd: GameData): string {
   parts.push(`${Math.round(r.walk)} m a pé em ${r.seconds.toFixed(0)} s`)
   if (r.bootsSpell) {
     const boots = gd.spellLabel(r.bootsSpell)
-    parts.push(r.boots ? `${boots} ${Math.round(r.boots)} m` : r.bootsState === 'cooldown' ? `${boots} em recarga` : `${boots} 0 m`)
+    parts.push(
+      r.boots
+        ? `${boots} ${Math.round(r.boots)} m`
+        : r.bootsLeftOut
+          ? `${boots} fora da conta`
+          : r.bootsState === 'cooldown'
+            ? `${boots} em recarga`
+            : `${boots} 0 m`,
+    )
   }
   return parts.join(' + ')
 }

@@ -177,7 +177,7 @@ function reachText(c: Ctx, r: NonNullable<AttackRow['reach']>): string {
     parts.push(
       r.boots
         ? `${spellName(r.bootsSpell)} ${r.boots} m`
-        : `${spellName(r.bootsSpell)} ${r.bootsState === 'cooldown' ? L('em recarga') : '0 m'}`,
+        : `${spellName(r.bootsSpell)} ${r.bootsLeftOut ? L('fora da conta') : r.bootsState === 'cooldown' ? L('em recarga') : '0 m'}`,
     )
   return parts.join(' + ')
 }
