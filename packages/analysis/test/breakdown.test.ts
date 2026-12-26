@@ -180,6 +180,29 @@ describe('a player over the fight', () => {
     const b = playerBreakdowns(world(fight), gd, 3000).Rec
     expect(b?.kills).toEqual({ took: 1, of: 1 })
   })
+  // their own kill counts wherever it fell, also outside the time they were seen fighting (A-23-15: "Participou de 0
+  // dos 3 abates" for one who killed a player 2 min in)
+  it('counts the kill they gave themselves even outside their fighting time', () => {
+    const fight: AlbionEvent[] = [char(1, 'Rec', 'OURS'), char(2, 'Foe', 'THEIRS'), char(3, 'Mate', 'OURS'), char(4, 'Foe2', 'THEIRS')]
+    // the sides trade from 10 s to 50 s; Mate is seen fighting only till 20 s, then out of view
+    for (let t = 10_000; t <= 50_000; t += 250) fight.push(health(t, 2, 1, -50, 10), health(t + 100, 1, 2, -40, 10))
+    for (let t = 10_000; t <= 20_000; t += 250) fight.push(health(t + 50, 3, 4, -40, 10))
+    // Mate's own kill of Foe2 at 45 s (the Died message reaches the recorder from anywhere)
+    fight.push({
+      ...at(45_000),
+      tickEstimated: true,
+      type: 'death',
+      victim: 4,
+      victimName: 'Foe2',
+      victimGuild: 'THEIRS',
+      killer: 3,
+      killerName: 'Mate',
+      killerGuild: 'OURS',
+    } as AlbionEvent)
+    fight.sort((a, b) => (a as { tick: number }).tick - (b as { tick: number }).tick)
+    const b = playerBreakdowns(world(fight), gd, 3000).Mate
+    expect(b?.kills).toEqual({ took: 1, of: 1 })
+  })
 })
 
 describe('hits out of the recorders view', () => {

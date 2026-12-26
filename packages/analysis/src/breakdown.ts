@@ -632,6 +632,9 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   // our kills while this player fought (alive and seen), and the ones they had a hand in: a hit on the victim in
   // the ASSIST_MS before its death, or the killing blow (it lands a tick after the death event), or being the killer
   const kills = { took: 0, of: 0 }
+  // the kill that ends the battle sits on the last instant of the fight window (its end is exclusive)
+  const fought = weaponTimeOf(visible)
+  const inFought = (t: number) => inside(fought, t) || inside(fought, t - 1)
   for (const m of world.marks) {
     if (m.type !== 'death') continue
     const victim = asPlayer(m.victim) ?? world.players.get(m.victimName) ?? null
@@ -639,11 +642,12 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     // only our side's kills: an enemy falling to a third party or a mob was nobody's of ours to take part in
     const killer = asPlayer(m.by) ?? world.players.get(m.byName) ?? null
     if (!killer || killer.friendly !== p.friendly) continue
-    // the kill that ends the battle sits on the last instant of the fight window (its end is exclusive)
-    const fought = weaponTimeOf(visible)
-    if (!(inside(fought, m.t) || inside(fought, m.t - 1))) continue
+    // their own kill is theirs wherever it fell in the battle: seen or not, on a mount or not (Died reaches the recorder
+    // from anywhere; 2026-12-23 audit A-23-15: "Participou de 0 dos 3 abates" for one who killed a player out of view)
+    const own = killer === p
+    if (own ? m.t < start || m.t > end : !inFought(m.t)) continue
     kills.of++
-    if (killer === p || (hitVictims.get(victim.name) ?? []).some((t) => t >= m.t - ASSIST_MS && t <= m.t + KILLING_BLOW_MS)) kills.took++
+    if (own || (hitVictims.get(victim.name) ?? []).some((t) => t >= m.t - ASSIST_MS && t <= m.t + KILLING_BLOW_MS)) kills.took++
   }
 
   return {
