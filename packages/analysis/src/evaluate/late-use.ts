@@ -77,7 +77,6 @@ export function judgeLateUse(f: LateFacts, reaction: (offsetMs: number) => strin
   if (!f.danger) return { ...neutral(), gate: 'danger' }
   if (!f.placed) return { status: 'unplaced', offsetMs: f.offsetMs, issues: [`${f.unknownWhere} · ${used(f.offsetMs)}`], gate: 'placed' }
   if (!f.inReach) return { ...neutral(), gate: 'reach' }
-  if (!f.free) return { ...neutral(), gate: 'free' }
   if (f.inOurDrop)
     return f.answeredHarmMs != null
       ? {
@@ -101,6 +100,9 @@ export function judgeLateUse(f: LateFacts, reaction: (offsetMs: number) => strin
   if (f.offsetMs > LATE_CAP_MS && !f.fellNear) return { ...neutral(), gate: 'cap' }
   if (f.synced && !f.cleanse)
     return { status: 'ok', offsetMs: f.offsetMs, issues: [`usou na call, ${fmtMs(f.offsetMs)} depois do engage`], gate: 'call' }
+  // held by their CC from when it was owed: no lateness. Asked last, never before a gate that credits them (an answer,
+  // the skill back, the call: 2026-12-26)
+  if (!f.free) return { ...neutral(), gate: 'free' }
   const backText = back != null ? ` · a skill voltou ${fmtMs(back)} depois do engage` : ''
   return { status: 'late', offsetMs: f.offsetMs, issues: [`${reaction(f.offsetMs)}${backText}`], gate: 'late' }
 }

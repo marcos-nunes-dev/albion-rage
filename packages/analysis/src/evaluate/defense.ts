@@ -5,7 +5,7 @@ import type { Vec2 } from '@ang/albion'
 import { type GameData, shapeExtent } from '@ang/game-data'
 import { battleMountAt, mountedThrough } from '../battle-mounts'
 import { type Comp, type DefenseRole, ENGAGE_SPELLS, type Role } from '../comp'
-import { ccEnd, ccOfHit, ccSource, controlOn, FREE_MIN_MS, freeMs, freezesEnemies, shownAsHit, unableOn } from '../control'
+import { ccEnd, ccOfHit, ccSource, controlOn, couldActIn, FREE_MIN_MS, freezesEnemies, shownAsHit, unableOn } from '../control'
 import { cooldownAt, onlyBoostsCooldowns } from '../cooldown'
 import { defenseHelp } from '../defense-help'
 import { protectsTeam } from '../defense-scope'
@@ -693,7 +693,10 @@ export function evaluateDefense(
             // a personal defensive protects its wearer: where they stood says nothing (they were struck)
             placed: personal != null || placed,
             inReach: personal != null || (away == null ? struckInWindow : away <= blameReach),
-            free: freeMs(unableOn(world, p, anchor + from, anchor + to, gd), anchor + from, anchor + to) >= (to - from) / 2,
+            // free to act from when it was owed (the engage; the part of the window before it is leeway for an early
+            // press, never a duty) to the window's end, min(FREE_MIN_MS, that stretch): held there is no lateness
+            // (albion-expert, 2026-12-26; was half the whole window, chained CCs' gaps counted free)
+            free: couldActIn(unableOn(world, p, anchor + Math.max(0, from), anchor + to, gd), anchor + Math.max(0, from), anchor + to),
             inOurDrop: ourDrops.some((d) => d.start > start && t >= d.start - 1000 && t <= d.end),
             answeredHarmMs: answered ? answered.t - anchor : null,
             // a personal one past its limit is late only with their enemy still on them (ruling 2026-12-22): hit or held

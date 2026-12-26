@@ -67,6 +67,12 @@ describe('a late use of a defensive', () => {
     expect(judge({ free: false }).status).toBe('usedLater')
   })
 
+  // albion-expert, 2026-12-26: held by their CC only ever spares the lateness, never a credit another gate gives
+  it('held from when it was owed never takes away a credit: the call, the skill back', () => {
+    expect(judge({ free: false, synced: true }).status).toBe('ok')
+    expect(judge({ free: false, backMs: 2500, offsetMs: 5000 }).status).toBe('ok')
+  })
+
   it("in our drop: the drop's, unless it answered their harm near them first", () => {
     expect(judge({ inOurDrop: true })).toMatchObject({ status: 'usedLater', issues: ['usou 6.00s depois do engage, no nosso drop'] })
     expect(judge({ inOurDrop: true, answeredHarmMs: 5160 })).toMatchObject({ status: 'ok', offsetMs: 840 })

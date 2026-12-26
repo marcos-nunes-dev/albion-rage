@@ -382,6 +382,14 @@ export function freeToActMs(controls: readonly Control[], from: number, to: numb
 /** The one rule: FREE_MIN_MS free to act (freeToActMs) in [from, to]. */
 export const couldAct = (controls: readonly Control[], from: number, to: number): boolean => freeToActMs(controls, from, to) >= FREE_MIN_MS
 
+/**
+ * The same rule for a stretch shorter than FREE_MIN_MS (a defense's window after the engage: 0.2-0.8 s for a Knight, a
+ * Dragon, a Cleric): free all of it is the whole chance, so it asks min(FREE_MIN_MS, its length) (albion-expert,
+ * 2026-12-26: the late gate of a defense).
+ */
+export const couldActIn = (controls: readonly Control[], from: number, to: number): boolean =>
+  to > from && freeToActMs(controls, from, to) >= Math.min(FREE_MIN_MS, to - from)
+
 /** One silence skill's hits on one enemy this close together are one use (the skill and its effect: ARCANEORB2_EFFECT, then its _SILENCE_PLAYERS). */
 const SILENCE_SAME_USE_MS = 1500
 /** The silence shows on its target (ActiveSpellEffectsUpdate) this soon after the hit. */

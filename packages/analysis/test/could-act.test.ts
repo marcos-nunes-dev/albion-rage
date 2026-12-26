@@ -3,7 +3,7 @@
 // when it was owed to the window's end, the short gaps of a CC chain counted as held. 2026-12-24 audit case: a fall of
 // 4,4 s with 2,7 s of it under CC read "Morreu sob CC" (61% held) though the player had 1,7 s free to press a defensive.
 import { describe, expect, it } from 'vitest'
-import { CC_CHAIN_GAP_MS, type Control, couldAct, FREE_MIN_MS, freeToActMs } from '../src/control'
+import { CC_CHAIN_GAP_MS, type Control, couldAct, couldActIn, FREE_MIN_MS, freeToActMs } from '../src/control'
 
 const cc = (t: number, end: number): Control => ({ t, end, spell: 'STUN', kind: 'stun', by: 'Enemy1' })
 
@@ -34,5 +34,17 @@ describe('could the player act (control.ts couldAct)', () => {
   it('an empty window is no time to act', () => {
     expect(couldAct([], 1000, 1000)).toBe(false)
     expect(couldAct([], 0, 1500)).toBe(true)
+  })
+
+  // albion-expert, 2026-12-26: a defense's window after the engage is 0.2-0.8 s for some jobs: free all of it is the
+  // whole chance (the late gate)
+  it('a stretch shorter than FREE_MIN_MS: free all of it is enough, held part of it is not', () => {
+    const cc = (t: number, end: number) => ({ t, end, spell: 'X', kind: 'stun', by: 'Foe1' }) as Control
+    expect(couldActIn([], 0, 300)).toBe(true)
+    expect(couldActIn([cc(100, 200)], 0, 300)).toBe(false)
+    // a long stretch asks FREE_MIN_MS, as couldAct
+    expect(couldActIn([cc(0, 2000)], 0, 3000)).toBe(false)
+    expect(couldActIn([cc(0, 1000)], 0, 3000)).toBe(true)
+    expect(couldActIn([], 300, 300)).toBe(false)
   })
 })
