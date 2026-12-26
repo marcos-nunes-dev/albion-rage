@@ -33,6 +33,12 @@ export interface PendingUpload {
 /** The queue file beside each recording part. */
 export const SUFFIX = '.upload.json'
 
+/**
+ * A sent fight's part (writeSessionParts: `<base>.sessao-<id8>-<from>.p<k>.ndjson.gz`), its window start
+ * captured. A fight's start may be fractional (its margin cut from an estimated time: `…-1796697953277.778.p0`).
+ */
+export const PART_FILE = /\.sessao-[0-9a-f]{8}-(\d+(?:\.\d+)?)\.p\d+\.ndjson\.gz$/
+
 export const readPending = (file: string): PendingUpload | null => {
   try {
     return JSON.parse(readFileSync(file + SUFFIX, 'utf8')) as PendingUpload

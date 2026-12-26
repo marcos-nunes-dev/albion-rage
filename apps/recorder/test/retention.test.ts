@@ -119,6 +119,47 @@ describe('cleaning the recordings folder', () => {
   })
 })
 
+describe("a sent fight's parts", () => {
+  const HOUR = 3600_000
+  /** A day folder with one part per case, each with its queue entry. */
+  const parts = (cases: Record<string, { savedAt: number; uploadedAt: number | null; end: number; failed?: string }>) => {
+    const base = mkdtempSync(join(tmpdir(), 'ang-retention-'))
+    const dir = join(base, '2026-12-19')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'p-2026-12-19T10-00-00.1-0301.ndjson.gz'), 'the map')
+    for (const [id, c] of Object.entries(cases)) {
+      const name = `p-2026-12-19T10-00-00.1-0301.sessao-${id}-1797000000000.p0.ndjson.gz`
+      writeFileSync(join(dir, name), 'copy')
+      writeFileSync(join(dir, `${name}.upload.json`), JSON.stringify({ fileName: name, sessionId: `${id}-x`, start: 0, ...c }))
+    }
+    return dir
+  }
+
+  it('the copy goes once sent and its battle is past 24 h (frozen on the server); its queue entry stays', async () => {
+    const dir = parts({
+      // sent two days ago, the fight over two days ago: the copy goes
+      aaaaaaaa: { savedAt: NOW - 49 * HOUR, uploadedAt: NOW - 48 * HOUR, end: NOW - 49 * HOUR },
+      // sent an hour ago: the battle still takes it
+      bbbbbbbb: { savedAt: NOW - 2 * HOUR, uploadedAt: NOW - HOUR, end: NOW - 2 * HOUR },
+      // never went up (offline): it waits
+      cccccccc: { savedAt: NOW - 49 * HOUR, uploadedAt: null, end: NOW - 49 * HOUR },
+      // a newer version saved after its upload: it waits again
+      dddddddd: { savedAt: NOW - 30 * HOUR, uploadedAt: NOW - 48 * HOUR, end: NOW - 30 * HOUR },
+      // given up on: left as it is
+      eeeeeeee: { savedAt: NOW - 49 * HOUR, uploadedAt: null, end: NOW - 49 * HOUR, failed: 'refused' },
+    })
+    const r = await cleanRecordings(join(dir, '..'), keep(7))
+    expect(r.files).toBe(1)
+    const left = readdirSync(dir)
+    expect(left.filter((f) => f.includes('aaaaaaaa'))).toEqual([
+      'p-2026-12-19T10-00-00.1-0301.sessao-aaaaaaaa-1797000000000.p0.ndjson.gz.upload.json',
+    ])
+    for (const id of ['bbbbbbbb', 'cccccccc', 'dddddddd', 'eeeeeeee']) expect(left.filter((f) => f.includes(id))).toHaveLength(2)
+    // the map's own recording stays (a later send cuts its parts from it)
+    expect(left).toContain('p-2026-12-19T10-00-00.1-0301.ndjson.gz')
+  })
+})
+
 describe('a small disk: 1 day, and clearing everything', () => {
   it('1 day keeps today and yesterday, never what waits for its upload', async () => {
     const base = fixture()

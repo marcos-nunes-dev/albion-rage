@@ -21,7 +21,7 @@ import { MIN_DEATHS, MIN_FIGHTERS_PER_SIDE } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import type { PastFight } from '../shared/api'
 import { allied, DigestBuilder, type DigestRead, type Player, type Point, readDigests, type SegmentDigest, UNREAD } from './digest'
-import { type PendingUpload, readPending, writeAtomic } from './uploads'
+import { PART_FILE, type PendingUpload, readPending, writeAtomic } from './uploads'
 
 export type { SegmentDigest } from './digest'
 
@@ -289,19 +289,14 @@ export function setDigest(cache: ScanCache, file: string, key: string, digest: S
 }
 
 /**
- * The window start a part was cut for (writeSessionParts: `<base>.sessao-<id8>-<from>.p<k>.ndjson.gz`).
- * A fight's start may be fractional (its margin cut from an estimated time: `…-1796697953277.778.p0`).
- */
-const PART_WINDOW = /\.sessao-[0-9a-f]{8}-(\d+(?:\.\d+)?)\.p\d+\.ndjson\.gz$/
-
-/**
  * Whether a queued part belongs to a fight: a fight sent from the app is cut from its own window (the
  * part names its start). A part's time range is no guide: each part starts with the map's context, long
  * before the fight, and would mark the earlier fights of the map as sent too. A part of a live session
  * (apps up to 0.8.x, its window the moment the app joined) counts for the fights it overlaps.
  */
 export function partOf(p: PendingUpload, f: { from: number; to: number }, fightStarts: Set<number>): boolean {
-  const from = Number(PART_WINDOW.exec(p.fileName)?.[1] ?? Number.NaN)
+  // the window start the part was cut for
+  const from = Number(PART_FILE.exec(p.fileName)?.[1] ?? Number.NaN)
   if (fightStarts.has(from)) return from === f.from
   return p.end >= f.from && p.start <= f.to
 }

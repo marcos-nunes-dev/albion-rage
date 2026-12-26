@@ -6,13 +6,15 @@
 //   (default 1 day; 0 = not recorded at all);
 // - maxBytes: a ceiling for the whole folder (default 3 GB; null = none): over it, the oldest capture
 //   journals go first, then the oldest recordings.
+// - a sent fight's parts (copies of the map's own recording, cut for the send) go once the server has
+//   them and the battle is past SENT_PART_MS (frozen there): their queue entry stays (the list's "sent").
 // Never cleaned: what still waits to go up (never lost before its upload) and the files being written
 // (the journal and the map being recorded).
 
 import { existsSync } from 'node:fs'
 import { lstat, readdir, rmdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { readPending } from './uploads'
+import { PART_FILE, readPending } from './uploads'
 
 /** How long a recording stays on this PC unless the player chooses otherwise (Configs). */
 export const DEFAULT_KEEP_DAYS = 7
@@ -32,6 +34,25 @@ export const RAW_FILE = /^captura-.*\.pcap(\.gz)?$/
 function waitsForUpload(file: string): boolean {
   const p = readPending(file)
   return !!p?.sessionId && !p.failed && (p.uploadedAt == null || p.uploadedAt < p.savedAt)
+}
+
+/**
+ * A battle this old takes nothing more from a send (link_fight: frozen on the server after 24 h): a sent
+ * part's copy has no use left. Sending the fight again cuts new parts (a new session) from the map's file.
+ */
+export const SENT_PART_MS = 24 * 3600_000
+
+/** A sent fight's part, up on the server in this version, its battle past SENT_PART_MS. */
+function sentAndFrozen(file: string, now: number): boolean {
+  const p = readPending(file)
+  return (
+    !!p?.sessionId &&
+    !p.failed &&
+    p.uploadedAt != null &&
+    p.uploadedAt >= p.savedAt &&
+    now - p.uploadedAt > SENT_PART_MS &&
+    now - p.end > SENT_PART_MS
+  )
 }
 
 /**
@@ -163,7 +184,9 @@ export async function cleanRecordings(baseDir: string, o: CleanOptions): Promise
     // a folder is a day old once that day is over: "keep 7 days" keeps today and the 7 before
     const expired = o.keepDays > 0 && age > o.keepDays + 1
     const rawExpired = e.raw && (o.rawDays <= 0 || age > o.rawDays + 1)
-    if ((expired || rawExpired) && !kept(e) && (await remove(e))) total -= e.size
+    // a sent part's copy (its queue entry stays: the fights list shows it sent)
+    const sentCopy = PART_FILE.test(e.name) && sentAndFrozen(e.path, now)
+    if ((expired || rawExpired || sentCopy) && !kept(e) && (await remove(e))) total -= e.size
     else left.push(e)
   }
   // over the ceiling: the oldest journals, then the oldest recordings (a part with its queue entry)
