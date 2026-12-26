@@ -351,6 +351,37 @@ export function freeMs(controls: readonly Control[], from: number, to: number): 
   return Math.max(0, to - from - held)
 }
 
+/**
+ * Could the player act: free this long (FREE_MIN_MS) of what stops acting (unableOn / controlOn), from when it was owed to
+ * the window's end, is time enough for a reaction and a cast. One rule for every "could not act for CC" (review
+ * 2026-12-25, albion-expert + uma-verdade): a drop's or a defense's window (evaluate/common.ts heldBy, heldWithAllies),
+ * a defensive owed late in an engage (evaluate/defense.ts), the death note (the fall from the last high health to the
+ * death) and the engage in danger (its start to the fall, or the reactions' window end) in breakdown.ts.
+ */
+export const FREE_MIN_MS = 1500
+/** A gap this short between two CCs is a chain (the next landed as the last let go): no time to act in it, held. */
+export const CC_CHAIN_GAP_MS = 500
+
+/** freeMs with the chained gaps (under CC_CHAIN_GAP_MS between two CCs) counted as held: the time they had to act. */
+export function freeToActMs(controls: readonly Control[], from: number, to: number): number {
+  if (!(to > from)) return 0
+  const spans = controls.map((c) => [Math.max(from, c.t), Math.min(to, c.end)] as [number, number]).filter(([a, b]) => b > a)
+  spans.sort((a, b) => a[0] - b[0])
+  const merged: [number, number][] = []
+  for (const s of spans) {
+    const last = merged.at(-1)
+    if (last && s[0] < last[1] + CC_CHAIN_GAP_MS) last[1] = Math.max(last[1], s[1])
+    else merged.push(s)
+  }
+  return Math.max(
+    0,
+    merged.reduce((free, [a, b]) => free - (b - a), to - from),
+  )
+}
+
+/** The one rule: FREE_MIN_MS free to act (freeToActMs) in [from, to]. */
+export const couldAct = (controls: readonly Control[], from: number, to: number): boolean => freeToActMs(controls, from, to) >= FREE_MIN_MS
+
 /** One silence skill's hits on one enemy this close together are one use (the skill and its effect: ARCANEORB2_EFFECT, then its _SILENCE_PLAYERS). */
 const SILENCE_SAME_USE_MS = 1500
 /** The silence shows on its target (ActiveSpellEffectsUpdate) this soon after the hit. */

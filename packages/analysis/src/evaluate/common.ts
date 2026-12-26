@@ -4,7 +4,7 @@
 import type { GameData } from '@ang/game-data'
 import { battleMountAt, battleMountUnsure, mountedThrough, mountSpans } from '../battle-mounts'
 import type { AttackRole, DefenseRole } from '../comp'
-import { type Control, ccWord, freeMs, unableOn } from '../control'
+import { type Control, ccWord, couldAct, FREE_MIN_MS, freeToActMs, unableOn } from '../control'
 import { type CooldownInfo, cooldownAt, describeCooldown, EDGE_SLACK_MS } from '../cooldown'
 import { positions, trackPositionAt } from '../enemy-attack'
 import { actedBetween, covered, deadAt, deadSpans } from '../presence'
@@ -302,14 +302,6 @@ export function cutIssue(broken: NonNullable<ReturnType<typeof cutCast>>, gd: Ga
         : `começou ${gd.spellLabel(broken.spell)} e cancelou (nenhum CC visto nele)`
 }
 
-/**
- * Free of the enemy's CC this long in the window is time enough to use the skill (a reaction and a cast).
- * One of three readings of "could not act for CC", each its own rule today: this one (a drop's or a defense's window,
- * absolute time free), breakdown.ts DEATH_CC_SHARE (0.6 of the fall to a death) and ENGAGE_CC_SHARE (0.5 of an
- * engage). Whether they become one is Marcos's call (review 2026-12-25); a change to one should look at the others.
- */
-const FREE_MIN_MS = 1500
-
 /** "silenciado por Orbe Arcano de Player1", "congelado por Congelar Tempo de Player1": the CC's word is control.ts ccWord. */
 const heldText = (c: Control, gd: GameData) => `${ccWord(c.spell, c.kind)} por ${gd.spellLabel(c.spell)} de ${c.by}`
 
@@ -322,7 +314,7 @@ export function movesCaster(drop: ReturnType<typeof dropSpells>, gd: GameData): 
  * What kept a player who did not use the skill in [from, to] (the drop, the engage's window) from acting, one rule for
  * the drop, the defense and the engage's stoppers (unableOn: the enemy's CC, a death, a knockdown):
  * - 'refused': a recorder pressed the skill while held by a CC, and the game refused it: they went for it;
- * - 'dead' / 'down': died (or knocked down) with under FREE_MIN_MS alive and free of CC from `clock` (when they could
+ * - 'dead' / 'down': died (or knocked down) with under FREE_MIN_MS (control.ts couldAct) alive and free of CC from `clock` (when they could
  *   start acting: the drop's first skill, the engage's landing): no time to use it, out of the grade (2026-12-18
  *   audit: a CC focused and killed 1,3 s into the drop read "não usou · dava para chegar");
  * - 'held': held by CC nearly the whole window (free under FREE_MIN_MS): they could not, out of the grade (2026-12-16
@@ -359,7 +351,7 @@ export function heldBy(
   const outText = out
     ? `${out.kind === 'death' ? 'morreu' : 'foi derrubado'} ${at(out.t)} do ${where}${usedBefore(p, drop, clock, out.t, world, gd)}`
     : null
-  if (out && freeMs(controls, clock, Math.max(clock, out.t)) < FREE_MIN_MS) {
+  if (out && !couldAct(controls, clock, Math.max(clock, out.t))) {
     // the CC that held them before it, when one did (silenced, then killed)
     const before = controls.filter((c) => c.end > clock && c.t < out.t)
     const cc = before.length ? before.reduce((a, b) => (b.end - b.t > a.end - a.t ? b : a)) : null
@@ -371,7 +363,7 @@ export function heldBy(
   // the CC that held them longest in the window names it
   const span = (c: Control) => Math.min(to, c.end) - Math.max(from, c.t)
   const main = inWindow.reduce((a, b) => (span(b) > span(a) ? b : a))
-  if (freeMs(inWindow, from, to) < FREE_MIN_MS) return { kind: 'held', t: main.t, issue: `estava ${heldText(main, gd)} no ${where}` }
+  if (!couldAct(inWindow, from, to)) return { kind: 'held', t: main.t, issue: `estava ${heldText(main, gd)} no ${where}` }
   const cc = `${heldText(main, gd)} de ${since(main.t)} a ${since(main.end)} do ${where}`
   return { kind: 'partial', t: main.t, issue: outText ? `${cc} · ${outText}` : cc }
 }
@@ -404,7 +396,7 @@ export function heldWithAllies(
   }
   if (!merged.length) return null
   let free = 0
-  for (const [a, b] of merged) free += freeMs(controls, a, b)
+  for (const [a, b] of merged) free += freeToActMs(controls, a, b)
   if (free >= FREE_MIN_MS) return null
   const span = (c: Control) => Math.min(to, c.end) - Math.max(from, c.t)
   const main = controls.reduce((a, b) => (span(b) > span(a) ? b : a))

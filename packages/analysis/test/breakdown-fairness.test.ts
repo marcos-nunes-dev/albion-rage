@@ -85,6 +85,8 @@ function engage(w: World, t: number): PhaseEvaluation {
     attack: null,
     defense: {
       enemyStart: start,
+      // the reactions' window (defense.ts survivalEnd), the one 'could act in it' reads
+      survivalUntil: start + 4000,
       survival: [{ player: w.players.get('Rec'), hit: true, pressed: true, actions: [], died: false, knockedDown: false, fall: null }],
       help: { helpers: [], aided: new Map() },
       results: [],
@@ -164,6 +166,21 @@ describe('low health with the potion ready, at the very death (J2)', () => {
 
   it('low health well before the death still is', () => {
     expect(lowHealth([low(68_000, 150), died(75_000)])).toHaveLength(1)
+  })
+
+  // 2026-12-25 review: one rule for "could act" (control.ts couldAct) asks 1,5 s free in the fall; a fall shorter than
+  // that is a burst with no CC on them, never "Morreu sob CC"
+  it('a fall under FREE_MIN_MS with no CC on them is a burst, not "sob CC"', () => {
+    const all: AlbionEvent[] = [
+      withPotion(1, 'Rec', 'OURS'),
+      withPotion(2, 'Foe', 'THEIRS'),
+      { ...at(10), type: 'hitPoints', objectId: 1, current: 1000, max: 1000 } as AlbionEvent,
+      low(74_000, 800),
+      died(75_000),
+    ]
+    for (let t = 10_000; t <= 85_000; t += 250) all.push(health(t + 100, 1, 2, -40, 10))
+    const deaths = playerBreakdowns(world(all, potionGd), potionGd, 3000).Rec?.deaths
+    expect(deaths?.map((d) => [d.fallS, d.controlled])).toEqual([[1, false]])
   })
 })
 

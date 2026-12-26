@@ -29,7 +29,7 @@ import { addPresence } from './breakdown/presence-share'
 import { DEFENSIVE_KEYS, slotsOf } from './breakdown/slots'
 import { asPlayer, fightWindows, indexOf, inFightOf, inside, pressureSpans } from './breakdown/spans'
 import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, HIGH_HP, KILL_ASSIST_S, type PlayerBreakdown } from './breakdown/types'
-import { controlOf, controlOn, freeMs } from './control'
+import { controlOf, couldAct, FREE_MIN_MS, unableOn } from './control'
 import { onlyBoostsCooldowns } from './cooldown'
 import { damageDownAt, fightDamageCut } from './damage-down'
 import { NO_DATA, NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
@@ -78,15 +78,8 @@ const LOW_HP_REACT_MS = 1500
 const ASSIST_MS = KILL_ASSIST_S * 1000
 /** How far back a death looks for the player's last high health. */
 const FALL_LOOKBACK_MS = 20_000
-/**
- * Crowd control over this share of the fall to a death (or, with no high health seen, in its last seconds): nothing could
- * be pressed. With ENGAGE_CC_SHARE below and evaluate/common.ts FREE_MIN_MS (1.5 s free in a drop's or defense's
- * window): three readings of "could not act for CC", kept apart until Marcos decides whether they become one.
- */
-const DEATH_CC_SHARE = 0.6
+/** With no high health seen before a death, a CC in its last this long says nothing could be pressed (generous). */
 const DEATH_CC_MS = 2000
-/** Held by a CC that stops casting over more than this share of an engage: nothing could be pressed in it. */
-const ENGAGE_CC_SHARE = 0.5
 /** An ally falling this soon after one of the healer's heals landed on full health. */
 const OVERHEAL_FALL_MS = 5000
 const SLICE_MS = 2000
@@ -459,20 +452,22 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
       // busy covers the unseen stretch and every defensive reads used)
       seen: p.recorder != null || total(intersect(seenSpans, [[t - DEATH_SEEN_MS, t]])) >= DEATH_SEEN_MS * DEATH_SEEN_SHARE,
       ready: defensiveKeys.filter((k) => busyBySlot.has(k) && !inside(busyBySlot.get(k) ?? [], t - 500)),
-      // held by CC for most of the fall (a stun at the very end of a slow fall left time to react before it);
-      // with no high health in reach, CC in the last seconds
+      // could not act in the fall, from the last high health to the death (control.ts couldAct, the drop's and the
+      // defense's rule: a stun at the very end of a slow fall left time to react before it; 2026-12-25 review, one
+      // rule for "could not act for CC"). A fall shorter than FREE_MIN_MS left no time whatever held them: a burst, not
+      // the CC (the note says so). With no high health in reach, CC in the last seconds
       controlled: high
-        ? total(intersect(controlled, [[high.t, t]])) >= (t - high.t) * DEATH_CC_SHARE
+        ? t - high.t >= FREE_MIN_MS && !couldAct(unableOn(world, p, high.t, t, gd), high.t, t)
         : controlled.some((c) => c[1] > t - DEATH_CC_MS && c[0] < t),
       fallS: high ? Math.round((t - high.t) / 100) / 10 : null,
     }
   })
 
-  // an engage they could answer: some defensive ready at its start (the same reading as the deaths') and not held
-  // by a CC that stops casting for most of it
+  // an engage they could answer: some defensive ready at its start (the same reading as the deaths') and able to act
+  // in it (control.ts couldAct, one rule for "could not act for CC")
   const couldAnswer = (from: number, to: number) =>
     defensiveKeys.some((k) => busyBySlot.has(k) && !inside(busyBySlot.get(k) ?? [], from)) &&
-    (!(to > from) || freeMs(controlOn(world, p, from, to, gd), from, to) >= (to - from) * (1 - ENGAGE_CC_SHARE))
+    (!(to > from) || couldAct(unableOn(world, p, from, to, gd), from, to))
 
   // ---- drops, enemy engages, quiet phases (from the phase verdicts)
   let drops: PlayerBreakdown['drops'] = null
@@ -548,10 +543,10 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
       }
       // in danger, and something to answer it with: a defensive, the potion or the boots ready as their engage came
       // (the death note's own "ready", defensiveKeys out of busyBySlot) and free to cast for most of it (control.ts
-      // controlOn, NO_CAST_CC). 2026-12-25 review (J1): engages with all of it on cooldown, or held in a stun, read
+      // couldAct, from their start to the fall or the reactions' window end). 2026-12-25 review (J1): engages with all of it on cooldown, or held in a stun, read
       // "usou defensiva, poção ou bota em M" beside a death note saying "defensivas em recarga"; one they answered
       // counts whatever the rest
-      if (s?.pressed && (s.actions.length > 0 || couldAnswer(d.enemyStart, Math.min(ev.phase.end, s.fall?.t ?? ev.phase.end)))) {
+      if (s?.pressed && (s.actions.length > 0 || couldAnswer(d.enemyStart, Math.min(d.survivalUntil, s.fall?.t ?? d.survivalUntil)))) {
         engages.pressed = (engages.pressed ?? 0) + 1
         if (s.actions.length) engages.pressedReacted = (engages.pressedReacted ?? 0) + 1
       }

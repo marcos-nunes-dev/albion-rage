@@ -292,6 +292,8 @@ export interface DefenseEvaluation {
   results: DefenseResult[]
   groups: { role: string; label: string; required: number; together: number; ok: boolean }[]
   survival: SurvivalEntry[]
+  /** The end of the window the reactions (survival) are counted in: the burst's end + ENGAGE_AFTER_MS, or the next engage. */
+  survivalUntil: number
   /** Our side's help: healing and support skills on the others, and who helped each ally hit. */
   help: DefenseHelp
   /** The enemy's side of the engage: order, damage, what killed our dead, where. */

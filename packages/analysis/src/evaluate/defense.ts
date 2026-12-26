@@ -5,7 +5,7 @@ import type { Vec2 } from '@ang/albion'
 import { type GameData, shapeExtent } from '@ang/game-data'
 import { battleMountAt, mountedThrough } from '../battle-mounts'
 import { type Comp, type DefenseRole, ENGAGE_SPELLS, type Role } from '../comp'
-import { ccEnd, ccOfHit, ccSource, controlOn, freeMs, freezesEnemies, shownAsHit, unableOn } from '../control'
+import { ccEnd, ccOfHit, ccSource, controlOn, FREE_MIN_MS, freeMs, freezesEnemies, shownAsHit, unableOn } from '../control'
 import { cooldownAt, onlyBoostsCooldowns } from '../cooldown'
 import { defenseHelp } from '../defense-help'
 import { protectsTeam } from '../defense-scope'
@@ -69,14 +69,15 @@ const PERSONAL_BURST_OK_MS = 1500
 /** Two CCs on them this close are one chain (the second landed as the first let go). */
 const CHAIN_SLACK_MS = 200
 
-/** The cleanser held this long by their CC, with another one held, makes the cleanse owed (Marcos, 2026-12-23). */
+/**
+ * The cleanser held this long by their CC, with another one held, makes the cleanse owed (Marcos, 2026-12-23). Not
+ * control.ts FREE_MIN_MS (whether a player could act): this one says how hard their CC hit the group, so a cleanse was due.
+ */
 const CLEANSE_SELF_MS = 1500
 /** Their CC landing this long after their engage ended is still its own (a hit a beat after its last skill). */
 const CLEANSE_AFTER_END_MS = 1000
 /** From when a group defensive was owed, the time it had to be used in (the window's own length, 3 s). */
 const OWED_WINDOW_MS = 3000
-/** Free time a defensive needs once owed (a reaction and a cast: common.ts FREE_MIN_MS). */
-const OWED_FREE_MS = 1500
 
 /** A personal defensive's reasons are looked for this long after the window (the burst it should have answered lands late). */
 const PERSONAL_AFTER_MS = 3000
@@ -897,7 +898,7 @@ export function evaluateDefense(
                   owed,
                 )
           // owed with under FREE_MIN_MS of the engage left: no time to use it in this one, nothing asked
-          if (owed != null && until - owed < OWED_FREE_MS) {
+          if (owed != null && until - owed < FREE_MIN_MS) {
             results.push({
               player: fighter,
               role,
@@ -1149,7 +1150,9 @@ export function evaluateDefense(
     }
   }
 
-  const lived = survival(burst, present, world, gd, comp, (nextEnemyStart ?? Number.POSITIVE_INFINITY) - ENGAGE_BEFORE_MS)
+  const nextFrom = (nextEnemyStart ?? Number.POSITIVE_INFINITY) - ENGAGE_BEFORE_MS
+  const survivalUntil = survivalEnd(burst, nextFrom)
+  const lived = survival(burst, present, world, gd, comp, survivalUntil, nextFrom)
   const deaths = new Map(lived.flatMap((s) => (s.died && s.fall ? [[s.player.name, s.fall.t] as const] : [])))
   const victims = new Set(lived.filter((s) => s.hit).map((s) => s.player.name))
   return {
@@ -1161,6 +1164,7 @@ export function evaluateDefense(
     results,
     groups,
     survival: lived,
+    survivalUntil,
     help: defenseHelp(burst, world, gd, until, deaths, victims),
     stoppers: engageStoppers(burst, attack, present, world, gd, coverage),
     attack,
@@ -1396,9 +1400,12 @@ function engageStoppers(
 
 const SURVIVAL_SLOTS: Record<number, SurvivalKind> = { 3: 'armor', 4: 'head', 5: 'shoes', 12: 'potion', 13: 'food' }
 
-function survival(burst: Burst, present: Player[], world: World, gd: GameData, comp: Comp, next: number): SurvivalEntry[] {
+/** The end of the window an engage's reactions count in (survival; breakdown.ts reads it for "could act in it"). */
+const survivalEnd = (burst: Burst, next: number) => Math.min(burst.end + ENGAGE_AFTER_MS, next)
+
+/** `to`: survivalEnd; `next`: the next engage's start (a potion's own window stops there too). */
+function survival(burst: Burst, present: Player[], world: World, gd: GameData, comp: Comp, to: number, next: number): SurvivalEntry[] {
   const from = burst.start - 2000
-  const to = Math.min(burst.end + ENGAGE_AFTER_MS, next)
   // Potions are drunk when the health is already low, often well after the engage: their own window.
   const potionTo = Math.min(burst.end + comp.detection.potionWindowSeconds * 1000, next)
   const damage = new Map<string, number>()
