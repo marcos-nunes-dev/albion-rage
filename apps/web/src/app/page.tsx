@@ -11,7 +11,7 @@ import { Spotlight } from '../components/spotlight'
 import { LISTED_TIP, LISTED_VARS, Tip } from '../components/tip'
 import { WorksWith } from '../components/ui'
 import { BattleHeader, BattleItem } from '../components/visual'
-import { fmtAgo, listBattles, siteStats } from '../lib/battles'
+import { fmtAgo, listBattles } from '../lib/battles'
 import { DEFENSE, DROP } from '../lib/home-demo'
 import { i18n } from '../lib/i18n'
 import { MULTI_MAX } from '../lib/multi'
@@ -51,7 +51,9 @@ const FIGS = [
 
 export default async function Home() {
   const { lang, t } = await i18n()
-  const [{ battles, total }, stats] = await Promise.all([listBattles({ size: 8 }), siteStats()])
+  // "última luta há X" is the list's own first card: the same battles as the list (never battle_stats, which counts
+  // every listed one, under MIN_LISTED_KILLS too)
+  const { battles, total, lastAt } = await listBattles({ size: 8 })
   const backdrop = battles.find((b) => hasMinimap(b.cluster))?.cluster ?? (hasMinimap(BACKDROP_ZONE) ? BACKDROP_ZONE : null)
 
   return (
@@ -92,9 +94,9 @@ export default async function Home() {
               </svg>
               <input name="q" type="search" placeholder={t('Guilda, aliança ou jogador')} aria-label={t('Buscar batalhas')} />
             </form>
-            {stats.lastAt ? (
+            {lastAt ? (
               <span className="window-live">
-                <i /> {t('última luta {ago}', { ago: fmtAgo(stats.lastAt, lang) })}
+                <i /> {t('última luta {ago}', { ago: fmtAgo(lastAt, lang) })}
               </span>
             ) : null}
             {battles.length > 1 ? <PickToggle lang={lang} /> : null}

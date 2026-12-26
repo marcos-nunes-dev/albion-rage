@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { bigFightAfter, fmtDuration, fmtNumber, searchTerm, startedLate } from '../src/lib/battles'
+import { bigFightAfter, fmtDuration, fmtNumber, lastListedAt, searchTerm, startedLate } from '../src/lib/battles'
 import { originFrom } from '../src/lib/origin'
 import { safeBack, withParam } from '../src/lib/paths'
 
@@ -95,5 +96,20 @@ describe('startedLate', () => {
     expect(startedLate([{ start: '2026-12-22T02:21:30.000Z', kills: 50 }], start, 9)).toBeNull()
     expect(startedLate(official, start, 113)).toBeNull()
     expect(startedLate(null, start, 3)).toBeNull()
+  })
+})
+
+// review 2026-12-25 (uma-verdade Q2): "última luta há X" read battle_stats' last_at, every listed battle, while the list
+// shows only those with MIN_LISTED_KILLS: a fight missing from the list was the "última luta". It is the list's first card
+describe("the home's last fight", () => {
+  it('is the first card of the newest-first list, never another reading', () => {
+    const rows = [{ startAt: '2026-12-25T20:00:00Z' }, { startAt: '2026-12-25T19:00:00Z' }]
+    expect(lastListedAt(rows, 'recent', 0)).toBe('2026-12-25T20:00:00Z')
+    expect(lastListedAt(rows, 'kills', 0)).toBeNull()
+    expect(lastListedAt(rows, 'recent', 1)).toBeNull()
+    expect(lastListedAt([], 'recent', 0)).toBeNull()
+    const home = readFileSync(new URL('../src/app/page.tsx', import.meta.url), 'utf8')
+    expect(home).not.toMatch(/siteStats/)
+    expect(home).toMatch(/const \{ battles, total, lastAt \} = await listBattles\(/)
   })
 })

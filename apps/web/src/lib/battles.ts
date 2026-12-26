@@ -165,11 +165,21 @@ export function weaponFor(raw: unknown, guilds: GuildLine[], query: string): str
   return typeof only === 'string' ? only : null
 }
 
-/** A page of public battles, newest (or largest) first, with the total that matches. */
+/**
+ * When the newest battle of a list began (the home's "última luta há X"): its first card, so the line and the list
+ * agree on what a listed battle is (MIN_LISTED_KILLS and all). Null when the list is not the newest first (another
+ * sort, a later page) or empty.
+ */
+export function lastListedAt(rows: readonly Pick<BattleRow, 'startAt'>[], sort: BattleSort, page: number): string | null {
+  return sort === 'recent' && page === 0 ? (rows[0]?.startAt ?? null) : null
+}
+
+/** A page of public battles, newest (or largest) first, with the total that matches and when the newest began. */
 export async function listBattles({ q = '', page: requested = 0, sort = 'recent', min = 0, size = PAGE }: BattleQuery = {}): Promise<{
   battles: BattleRow[]
   more: boolean
   total: number
+  lastAt: string | null
 }> {
   const page = Math.min(Math.max(0, requested), MAX_PAGE)
   const term = searchTerm(q)
@@ -203,7 +213,7 @@ export async function listBattles({ q = '', page: requested = 0, sort = 'recent'
     }
   })
   const total = (filtered ? count : listed) ?? rows.length
-  return { battles: rows, more: page < MAX_PAGE && (page + 1) * size < total, total }
+  return { battles: rows, more: page < MAX_PAGE && (page + 1) * size < total, total, lastAt: lastListedAt(rows, sort, page) }
 }
 
 /**
@@ -335,31 +345,6 @@ export function fmtAgo(iso: string, lang: Lang = 'pt'): string {
   if (s < 86_400) return t(lang, 'há {n} h', { n: Math.round(s / 3600) })
   const d = Math.round(s / 86_400)
   return d === 1 ? t(lang, 'ontem') : t(lang, 'há {n} dias', { n: d })
-}
-
-export interface SiteStats {
-  battles: number
-  players: number
-  kills: number
-  hours: number
-  lastAt: string | null
-}
-
-/** Totals over the public battles, summed by the database (battle_stats); the home reads them once a minute. */
-export const siteStats = async (): Promise<SiteStats> => statsRow(await readStats())
-const readStats = shared(60_000, async () =>
-  must(await publicClient().rpc('battle_stats').maybeSingle(), 'Não foi possível ler os totais das batalhas'),
-)
-
-function statsRow(data: unknown): SiteStats {
-  const r = data as { battles: number; players: number; kills: number; seconds: number; last_at: string | null } | null
-  return {
-    battles: Number(r?.battles ?? 0),
-    players: Number(r?.players ?? 0),
-    kills: Number(r?.kills ?? 0),
-    hours: Number(r?.seconds ?? 0) / 3600,
-    lastAt: r?.last_at ?? null,
-  }
 }
 
 /** "Hoje", "Ontem", "sáb., 28 de nov." — the listing's day headers (Brazil time; English: UTC). */
