@@ -3,6 +3,7 @@
 // fights with invented player names (lib/home-demo.ts). Hover works as in the report, and each plays once in
 // view (InView); server-rendered, their words the report's own (its status labels, the game's names).
 
+import { FOLLOW_UP_MS } from '@ang/analysis'
 import { type Lang, LOCALE, localizeText, type translator } from '@ang/i18n'
 import { attackStatusOf, englishItem, statusOf } from '@ang/report'
 import type { CSSProperties, ReactNode } from 'react'
@@ -113,7 +114,11 @@ export function DropDemo({ t, lang }: Ctx) {
       <div className="rx-tiles">
         <Tile label={t('Inimigos atingidos')} value={String(DROP.hit)} />
         <Tile label={t('Dano')} value={DROP.damage.toLocaleString(LOCALE[lang])} />
-        <Tile label={t('Em 5 s')} value={t('{n} abates', { n: DROP.kills })} tone={DROP.kills ? 'good' : undefined} />
+        <Tile
+          label={t('Em {s} s', { s: FOLLOW_UP_MS / 1000 })}
+          value={t('{n} abates', { n: DROP.kills })}
+          tone={DROP.kills ? 'good' : undefined}
+        />
       </div>
       <div className="rx-split">
         <div className="rx-panel">
