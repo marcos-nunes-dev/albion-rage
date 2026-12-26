@@ -158,6 +158,18 @@ Never leaves the player's machine:
 | Movement trail | `Move` (request) from each recorder | ✅ only for players with the app |
 | Enemy comp (weapons and builds) | Enemies' `NewCharacter` | ✅ |
 
+## Derived: mounted retreat
+
+Built from `Mounted`, `HealthUpdate`, CC and `Died` (`packages/analysis/src/retreats.ts`; one source for the report, the `/ia` document and several fights read together). A fact, never a verdict: a tank covering the exit or a healer who stayed with the ones on foot may have stayed on purpose.
+
+- **What counts:** 40% or more of one guild of the call group (the recorders' guilds and party), alive, seen and on foot at the time (at least 4; in a group of up to 10, half and at least 3), get on their mounts within 20 s of the first one, with the enemy hitting us (their damage in the 15 s before), inside a stretch of fighting or up to 10 s after it. Most of them stay mounted for 15 s or ride out of sight; otherwise it was a mounted rotation, not a retreat. Each guild of an alliance is read on its own (it follows its own call).
+- **When it shows:** only when one of ours who was alive, seen and on foot at the start did not get on and died on foot up to 90 s after it.
+- **What the data shows of each one who stayed**, from the retreat until they fell (never why):
+  - *held*: under their damage or CC the whole time, with no 3 s free (getting on takes 3 s and damage breaks it);
+  - *chased*: free for N s on foot (the longest stretch with no damage, stun or shapeshift, 3 s or more), then hunted until they fell;
+  - *dismounted*: got on later and was on foot again when they died (knocked off, or got off).
+- **Not listed:** whoever went out of the recorders' sight in that stretch, or of whom no enemy hit was seen; and only those seen through the whole window are said to have stayed on foot.
+
 ## Pending validation (needs a fight with several people)
 
 All of these are checked automatically by `pnpm ang validate` (see [first-real-test.md](first-real-test.md)):
