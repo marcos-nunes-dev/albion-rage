@@ -105,7 +105,15 @@ export function averages(all: Record<string, PlayerBreakdown>): void {
       deaths: mean(group.map((x) => x.totals.deaths)),
       controlledS: mean(group.map((x) => x.controlled.reduce((n, s) => n + s[1] - s[0], 0))),
       takenPerMinRole: mean(same.map((x) => perMin(x, x.totals.taken))),
-      controlledRole: mean(same.map((x) => x.controlled.reduce((n, s) => n + s[1] - s[0], 0))),
+      // per minute in combat, as the damage taken: a player who fought twice as long is not twice as exposed
+      controlledPerMinRole: mean(
+        same.map((x) =>
+          perMin(
+            x,
+            x.controlled.reduce((n, s) => n + s[1] - s[0], 0),
+          ),
+        ),
+      ),
       damagePerMin: mean(same.map((x) => x.totals.damage / Math.max(1, damageSeconds(x) / 60))),
       healingPerMin: mean(same.map((x) => perMin(x, x.totals.healing))),
       ccPerMin: mean(same.map((x) => perMin(x, x.totals.ccS))),

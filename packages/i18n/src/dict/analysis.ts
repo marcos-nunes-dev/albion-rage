@@ -713,6 +713,12 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [/^Lutou (\d+) s na montaria de batalha \((.+)\)\.$/, (m, tr) => `Fought ${m[1]} s on a battle mount (${tr(m[2] as string)}).`],
   [/^Lutou (\d+) s na (.+)\.$/, (m, tr) => `Fought ${m[1]} s on the ${tr(m[2] as string)}.`],
   [
+    /^Ficou (\d+) s sob CC, ([\d,]+) s por minuto de luta, ([\d,]+)× a média dos (curadores|DPS|tanques|suportes) (da guilda?|aliados) \(([\d,]+) s\/min\): posição exposta\.$/,
+    (m) =>
+      `Spent ${m[1]} s under CC, ${num(m[2] as string)} s per minute of fighting, ${num(m[3] as string)}× the average of the ${m[5] !== 'aliados' ? "guild's " : 'allied '}${ROLE_GROUP[m[4] as string]} (${num(m[6] as string)} s/min): an exposed position.`,
+  ],
+  // reports made before 2026-12-25 (seconds in all)
+  [
     /^Ficou (\d+) s sob CC, ([\d,]+)× a média dos (curadores|DPS|tanques|suportes) (da guilda?|aliados) \((\d+) s\): posição exposta\.$/,
     (m) =>
       `Spent ${m[1]} s under CC, ${num(m[2] as string)}× the average of the ${m[4] !== 'aliados' ? "guild's " : 'allied '}${ROLE_GROUP[m[3] as string]} (${m[5]} s): an exposed position.`,

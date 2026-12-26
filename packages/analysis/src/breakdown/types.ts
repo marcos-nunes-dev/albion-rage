@@ -59,8 +59,10 @@ export interface BreakdownAverage {
   damagePerMin: number | null
   healingPerMin: number | null
   ccPerMin: number | null
-  /** The same role's damage taken per minute and seconds under crowd control (a backline's exposure). */
+  /** The same role's damage taken and seconds under crowd control, per minute in combat (a backline's exposure). */
   takenPerMinRole?: number | null
+  controlledPerMinRole?: number | null
+  /** Reports made before 2026-12-25: the same role's seconds under crowd control, in all (read by nothing now). */
   controlledRole?: number | null
   /** Share of the drops done right (dropShare: the ones their CC opened count as right). */
   dropsGood: number | null

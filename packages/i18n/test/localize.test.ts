@@ -96,6 +96,9 @@ describe("the analysis' sentences in English", () => {
     expect(en('Ficou 45 s sob CC, 1,8× a média dos DPS da guilda (25 s): posição exposta.')).toBe(
       "Spent 45 s under CC, 1.8× the average of the guild's DPS (25 s): an exposed position.",
     )
+    expect(en('Ficou 30 s sob CC, 6 s por minuto de luta, 3,5× a média dos DPS da guilda (1,7 s/min): posição exposta.')).toBe(
+      "Spent 30 s under CC, 6 s per minute of fighting, 3.5× the average of the guild's DPS (1.7 s/min): an exposed position.",
+    )
     expect(en('Recebeu 3,1k de dano por minuto, 1,9× a média dos curadores da guild (1,6k/min): foi muito focado, posição exposta.')).toBe(
       "Took 3.1k damage per minute, 1.9× the average of the guild's healers (1.6k/min): heavily focused, an exposed position.",
     )

@@ -305,11 +305,19 @@ export function notesOf(
     )
   // exposure: the backline under CC or taking damage far beyond the same role (the front is meant to take it)
   const A = b.average
+  // under CC per minute in combat, as the damage taken (a player who fought twice as long is not twice as exposed)
   const ccS = Math.round(total(b.controlled))
-  if ((b.role === 'Cura' || b.role === 'Dano') && A?.controlledRole && ccS >= EXPOSED_MIN_CC_S && ccS >= A.controlledRole * EXPOSED_FACTOR)
+  const ccPerMin = total(b.controlled) / Math.max(1, b.activeS / 60)
+  if (
+    (b.role === 'Cura' || b.role === 'Dano') &&
+    A?.controlledPerMinRole &&
+    b.activeS >= MIN_ACTIVE_S &&
+    ccS >= EXPOSED_MIN_CC_S &&
+    ccPerMin >= A.controlledPerMinRole * EXPOSED_FACTOR
+  )
     add(
       'warn',
-      `Ficou ${ccS} s sob CC, ${rate(ccS / A.controlledRole)}× a média dos ${roleGroup(b.role)} ${A.scope === 'guild' ? 'da guilda' : 'aliados'} (${Math.round(A.controlledRole)} s): posição exposta.`,
+      `Ficou ${ccS} s sob CC, ${rate(ccPerMin)} s por minuto de luta, ${rate(ccPerMin / A.controlledPerMinRole)}× a média dos ${roleGroup(b.role)} ${A.scope === 'guild' ? 'da guilda' : 'aliados'} (${rate(A.controlledPerMinRole)} s/min): posição exposta.`,
     )
   const takenPerMin = t.taken / Math.max(1, b.activeS / 60)
   if (b.role === 'Cura' && A?.takenPerMinRole && b.activeS >= MIN_ACTIVE_S && takenPerMin >= A.takenPerMinRole * EXPOSED_FACTOR)

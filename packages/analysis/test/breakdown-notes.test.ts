@@ -388,6 +388,25 @@ describe('what a caller asks', () => {
     expect(texts(all.a, 'warn').some((x) => x.includes('posição exposta'))).toBe(false)
   })
 
+  // review 2026-12-25 (A4-6): the note compared seconds in all, so one who fought twice as long read twice as exposed;
+  // per minute in combat, as the damage taken
+  it('compares the time under CC per minute in combat, never the seconds in all', () => {
+    // 30 s under CC over 10 min against 5 s over 1 min each: less per minute, no note
+    const long = {
+      me: bd({ activeS: 600, controlled: [[10, 40]] }),
+      a: bd({ activeS: 60, controlled: [[10, 15]] }),
+      b: bd({ activeS: 60, controlled: [[10, 15]] }),
+    }
+    finishBreakdowns(long, peers())
+    expect(texts(long.me, 'warn').some((x) => x.includes('posição exposta'))).toBe(false)
+    // the same 30 s over 5 min against 5 s over 5 min: 6 s/min against the role's 2,7 (them and the two others)
+    const all = { me: bd({ controlled: [[10, 40]] }), a: bd({ controlled: [[10, 15]] }), b: bd({ controlled: [[10, 15]] }) }
+    finishBreakdowns(all, peers())
+    expect(texts(all.me, 'warn')).toContain(
+      'Ficou 30 s sob CC, 6 s por minuto de luta, 2,2× a média dos DPS da guilda (2,7 s/min): posição exposta.',
+    )
+  })
+
   it('ranks against the same weapon when three or more fought with it', () => {
     const all = {
       me: bd({ totals: { ...bd().totals, damage: 60_000 } }),
