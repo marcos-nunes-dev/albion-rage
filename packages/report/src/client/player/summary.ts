@@ -77,7 +77,9 @@ export const PLAYER_SUMMARY_JS = String.raw`
               ? [mountTile, dropsTile, stopTile, ccTile]
               : [dropsTile, outTile, stopTile, frontTile || ccTile]).filter(Boolean);
       // the mount's card first for whoever fought on one (the job's own tiles after it)
-      const roleTiles = tiles || (brawl && ptRole(b.role) === 'Suporte' ? [supportTile, stopTile, ccTile].filter(Boolean) : countTiles);
+      // a brawl has no drops to judge: a support's and a battle mount rider's cards without the drops one
+      const roleTiles = tiles || (brawl && ptRole(b.role) === 'Suporte' ? [supportTile, stopTile, ccTile].filter(Boolean)
+        : brawl && ptRole(b.role) === 'Montaria de batalha' ? [mountTile, stopTile, ccTile].filter(Boolean) : countTiles);
       const shownTiles = mountTile && !roleTiles.includes(mountTile) ? [mountTile].concat(roleTiles).slice(0, 4) : roleTiles;
       const controlled = spanSum(b.controlled);
       const fe = b.feats || null;
