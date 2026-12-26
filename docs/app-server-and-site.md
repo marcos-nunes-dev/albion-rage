@@ -49,7 +49,7 @@ The app and the site ship with the address and the **public key**. The server is
 | `session_codes`, `session_members`, `session_presence` | live sessions only (up to 0.8.x): invite code, who joined, presence |
 | `session_secrets` | hashes (bcrypt) of old session passwords; never readable by the app or the site |
 | `recordings` + bucket `recordings` | uploaded segments, at `<sessão>/<usuário>/<arquivo>` |
-| `reports` | report built by the analyzer (public if the session has no password) |
+| `reports` + bucket `reports` | report built by the analyzer (public if the session has no password); the report itself is a file at `sessions/<id>.json.gz` / `battles/<id>.json.gz`, read only by the worker and the site's server (`packages/server/src/reports.ts`) |
 | `battles`, `battle_sessions` | public battles and the sessions of each one |
 | `app_versions` + public bucket `releases` | published version, minimum required, installer and `latest.yml` |
 
@@ -59,6 +59,7 @@ The app and the site ship with the address and the **public key**. The server is
   - a send's comp and callers are not public; the public sees only the summary;
   - the report on the site runs in an isolated iframe with CSP.
 - **Live sessions (up to 0.8.x):** the join, roles, presence (private channel `ang:session:<id>`) and password functions remain on the server for old apps; 8 wrong passwords lock the session for 10 min.
+- **Report files (bucket `reports`):** kept for good, so they count most against the free plan's 1 GB (shared by every bucket). Since 2026-12-26 they are written brotli (quality 9, window 24) instead of gzip-6: measured on 41 real reports, 13.76 MB → 10.05 MB (73%, ~27% smaller) with the same inflate time. The older files stay gzip (never migrated or deleted); the reader tells the two by the first bytes (`1f 8b` = gzip) and caps the inflated size at 256 MB for both. The name stays `.json.gz` and the upload is `application/octet-stream` with no Content-Encoding: nothing serves these files straight from storage, the readers inflate them. Deploy order when the format changes: the reader first on web and worker, the writer after.
 - **What gets uploaded:** only the window of the sent fight; the full recording stays on the PC. A segment that has not changed is not re-sent.
 - **Re-analysis:** when the analysis changes, `ANALYSIS_VERSION` (`packages/analysis/src/report.ts`) is incremented and the server rebuilds all reports.
 - **Analyzer** (`apps/worker`): runs next to the server with the `service_role` key (never on players' PCs). Every 15 s it rebuilds outdated reports, links fights to public battles and updates battles that had sessions deleted (only old sessions could be deleted).

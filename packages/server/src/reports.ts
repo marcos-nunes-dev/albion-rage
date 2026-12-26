@@ -4,17 +4,21 @@
 // the file with the service key. The old database columns are always empty since 2026-12-02 (kept, unread).
 //
 // A file's content is gzip or brotli, told apart by its first bytes (gzip starts 0x1f 0x8b; brotli has no
-// magic, so anything else is read as brotli). The files written before brotli stay gzip for good (never
-// migrated, never deleted), so the reader takes both; the name stays `.json.gz` so every path and row that
-// names a file keeps working. Either way the inflated size is capped (MAX_REPORT_INFLATED_BYTES): a forged
-// or broken file can not become a decompression bomb in the worker or the site.
+// magic, so anything else is read as brotli). Since 2026-12-26 every file is written brotli (quality 9,
+// window 24): the free plan's 1 GB is for every bucket and this one keeps every report for good, and on
+// 41 real reports brotli was ~27% smaller than gzip-6 (13.76 MB -> 10.05 MB) for the same inflate time.
+// The files written before stay gzip for good (never migrated, never deleted), so the reader takes both.
+// The name stays `.json.gz` on purpose, misleading as it is: every path and row that names a file keeps
+// working, and the storage serves it as plain bytes (no Content-Encoding; the readers inflate it here).
+// Either way the inflated size is capped (MAX_REPORT_INFLATED_BYTES): a forged or broken file can not
+// become a decompression bomb in the worker or the site.
 
 import { promisify } from 'node:util'
-import { brotliDecompress, gunzip, gzip } from 'node:zlib'
+import { brotliCompress, brotliDecompress, constants, gunzip } from 'node:zlib'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 const BUCKET = 'reports'
-const gzipAsync = promisify(gzip)
+const brotliCompressAsync = promisify(brotliCompress)
 const gunzipAsync = promisify(gunzip)
 const brotliDecompressAsync = promisify(brotliDecompress)
 
@@ -30,11 +34,26 @@ export const reportPath = (kind: ReportKind, id: string) => `${kind}/${id}.json.
 
 /** Writes a report's file (replacing the previous one); throws when it could not be stored. */
 export async function saveReportFile(db: SupabaseClient, kind: ReportKind, id: string, report: unknown): Promise<number> {
-  const bytes = await gzipAsync(Buffer.from(JSON.stringify(report), 'utf8'))
-  const { error } = await db.storage.from(BUCKET).upload(reportPath(kind, id), bytes, { contentType: 'application/gzip', upsert: true })
+  const bytes = await compressReport(Buffer.from(JSON.stringify(report), 'utf8'))
+  // octet-stream: the content is not (always) gzip, and no type the storage serves it with may make a
+  // client inflate it on its own (it sets no Content-Encoding either way)
+  const { error } = await db.storage
+    .from(BUCKET)
+    .upload(reportPath(kind, id), bytes, { contentType: 'application/octet-stream', upsert: true })
   // an upload that failed is tried again on the next pass (apps/worker/src/errors.ts)
   if (error) throw new Error(`falha ao gravar o relatório no armazenamento: ${error.message}`)
   return bytes.length
+}
+
+/** A report's JSON as it is stored: brotli, quality 9, window 24 (a big fight's report is MBs). */
+export function compressReport(json: Buffer): Promise<Buffer> {
+  return brotliCompressAsync(json, {
+    params: {
+      [constants.BROTLI_PARAM_QUALITY]: 9,
+      [constants.BROTLI_PARAM_LGWIN]: 24,
+      [constants.BROTLI_PARAM_SIZE_HINT]: json.length,
+    },
+  })
 }
 
 /** A stored report's bytes inflated (gzip or brotli, by content), at most MAX_REPORT_INFLATED_BYTES. */

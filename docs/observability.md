@@ -126,7 +126,7 @@ The snapshot numbers `db_bytes` and `storage_total.bytes` (every bucket; `storag
 | sign | where | what to do |
 |---|---|---|
 | `db_bytes` going over ~70% of the plan | `ops_snapshots`, `ops_health.warnings` (`db_over_70pct`) | upgrade Supabase or move the reports to storage |
-| `storage_total.bytes` over ~70% of 1 GB | `ops_health.warnings` (`storage_over_70pct`, `by_bucket` says which) | recordings: the 7-day purge; reports: they are kept for good, so upgrade Supabase or prune old sides |
+| `storage_total.bytes` over ~70% of 1 GB | `ops_health.warnings` (`storage_over_70pct`, `by_bucket` says which) | recordings: the 7-day purge; reports: they are kept for good (brotli since 2026-12-26, ~27% smaller than the older gzip files: docs/app-server-and-site.md), so upgrade Supabase or prune old sides |
 | `storage.bytes` growing even with the purge running, or `purge_overdue` > 0 | snapshot / `ops_runs housekeeping` | the 7-day cleanup stopped: look at `housekeeping` rows with `ok=false` (`error` names the step) |
 | `sessions_stale` high for hours, or `session_analysis` with `duration_ms` rising | snapshot / `ops_daily` | the worker can't keep up: more replicas on Railway |
 | worker `rss_mb` near 3000 | heartbeats / `max_rss_mb` | fight too big for the budget: lower `FULL_EVENTS` or give it more memory (`NODE_OPTIONS`) |
