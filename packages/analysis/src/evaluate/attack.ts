@@ -575,7 +575,8 @@ export function evaluateAttack(
       const { status, cooldown, issue } = absent
       if (away != null && away > limit) {
         // within reach only with the boots (crediting: not seen on cooldown): said, never blamed (albion-expert, 2026-12-25)
-        const boots = role.reachMeters || !reach.bootsSpell ? 0 : dropReach(p, role, opened, DROP_JOIN_SECONDS, world, gd, coverage, 'credit').boots
+        const boots =
+          role.reachMeters || !reach.bootsSpell ? 0 : dropReach(p, role, opened, DROP_JOIN_SECONDS, world, gd, coverage, 'credit').boots
         const why = role.reachMeters ? `alcance ~${limit} m` : `alcance ≈ ${limit.toFixed(1)} m: ${describeReach(reach, gd)}`
         const text =
           boots > 0 && away <= limit + boots
