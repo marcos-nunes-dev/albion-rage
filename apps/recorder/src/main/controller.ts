@@ -92,7 +92,7 @@ const GAME_PACKETS_MS = 10_000
  * tasklist every 5 s was ~17 thousand processes a day with the game closed.
  */
 const GAME_CHECK_MS = 15_000
-/** What failed to go up (offline, server down) is tried again this often. */
+/** What failed to go up (offline, server down) is tried again this often, outside fights. */
 const RETRY_UPLOAD_MS = 60_000
 /**
  * Old recordings are cleaned at start, this often, when a new UTC day begins (a new journal) and when
@@ -562,9 +562,17 @@ export class AppController {
       } else if (this.recorder.packets && Date.now() - this.lastSaveAt >= AUTOSAVE_MS && !this.inCombat())
         // the map being recorded, now and then, outside fights
         void this.saveNow().catch((e) => console.error('salvar', e))
-      // what failed to go up (offline, server down) is tried again
+      // what failed to go up (offline, server down) is tried again, never during a fight: each try reads,
+      // filters and packs a whole part again on this thread (tens of ms each, every minute with the server down)
       const u = this.uploader
-      if (u && this.canUpload() && u.status.pending && !u.status.uploading && Date.now() - this.lastUploadRunAt > RETRY_UPLOAD_MS) {
+      if (
+        u &&
+        this.canUpload() &&
+        u.status.pending &&
+        !u.status.uploading &&
+        !this.inCombat() &&
+        Date.now() - this.lastUploadRunAt > RETRY_UPLOAD_MS
+      ) {
         this.lastUploadRunAt = Date.now()
         void u.run()
       }
