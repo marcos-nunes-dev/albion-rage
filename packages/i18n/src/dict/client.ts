@@ -338,8 +338,8 @@ export const CLIENT: Record<string, string> = {
   'Mais gente gravando diminui isso: quem grava tem a própria posição sempre.':
     'More people recording shrinks this: whoever records always has their own position.',
   'só os avaliáveis': 'only the gradable ones',
-  'Drops nossos em que ele usou a skill de drop na hora, acertou alguém e caiu no ponto do drop (o mesmo acerto do anel da visão geral).':
-    'Our drops in which they used the drop skill on time, hit someone and landed on the drop point (the same accuracy as the overview ring).',
+  'Drops nossos em que ele usou a skill de drop na hora, acertou alguém e caiu no ponto do drop. Os drops que o CC dele abriu contam como certos (abrir é ser o CC que puxou o drop).':
+    'Our drops in which they used the drop skill on time, hit someone and landed on the drop point. The drops their CC opened count as right (opening is being the CC that started the drop).',
   ' por minuto': ' per minute',
   'na mesma função': 'in the same role',
   'Posição entre os aliados da mesma função, pelo ritmo por minuto de luta efetiva. Só entra quem lutou {s} s ou mais, para comparar tempos parecidos.':

@@ -70,4 +70,11 @@ describe('the report page script', () => {
     ] as [number, number][])
       expect(shared(lost, range, 15, MAX_LOST_SHARE)).toBe(damageLostIn(lost, range, 15, MAX_LOST_SHARE))
   })
+
+  // review 2026-12-25 (uma-verdade Q3): the player's "Drops certos" tip called it the overview ring's accuracy, but the
+  // tile counts the drops their CC opened as right (dropShare) and the ring does not (tally): the /ia glossary's meaning
+  it("says the player's drops count the ones their CC opened, never that they are the overview ring's", () => {
+    expect(CLIENT_JS).not.toContain('o mesmo acerto do anel da visão geral')
+    expect(CLIENT_JS).toContain('Os drops que o CC dele abriu contam como certos')
+  })
 })

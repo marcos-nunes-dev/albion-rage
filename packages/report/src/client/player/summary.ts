@@ -18,7 +18,7 @@ export const PLAYER_SUMMARY_JS = String.raw`
       // the share done right is the analysis' (breakdown/types.ts dropShare, sent ready): the drops they opened count as right
       const dropsTile = d && (d.graded || d.opened) ? tile((d.good + (d.opened || 0)) + '<span>/' + (d.graded + (d.opened || 0)) + '</span>', L('Drops certos'), dropsSub,
         T.drops || null, cmp(d.share, A && A.dropsGood, fmtPct, 1, false, true),
-        L('Drops nossos em que ele usou a skill de drop na hora, acertou alguém e caiu no ponto do drop (o mesmo acerto do anel da visão geral).') + ' ' + L('Não entram na conta: {list}.', { list: excusedLabels() })) : null;
+        L('Drops nossos em que ele usou a skill de drop na hora, acertou alguém e caiu no ponto do drop. Os drops que o CC dele abriu contam como certos (abrir é ser o CC que puxou o drop).') + ' ' + L('Não entram na conta: {list}.', { list: excusedLabels() })) : null;
       const rankTile = r ? tile(pbPlace(r.place, r.of), (r.metric === 'healing' ? L('Cura') : r.metric === 'damage' ? L('Dano') : 'CC') + L(' por minuto'), (r.weapon ? L('com a mesma arma') : L('na mesma função')), T.rank || null, null,
         L('Posição entre os aliados da mesma função, pelo ritmo por minuto de luta efetiva. Só entra quem lutou {s} s ou mais, para comparar tempos parecidos.', { s: MIN_ACTIVE_S })) : null;
       const out = b.dropOutput, su = b.setup, se = b.supportedEngages, kl = b.kills, fr = b.frontRank;
