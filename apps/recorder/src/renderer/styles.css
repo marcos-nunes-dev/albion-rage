@@ -643,7 +643,9 @@ input[type="color"] {
   border-radius: 50%;
   background: radial-gradient(circle, rgb(245 0 61 / 0.35), transparent 70%);
   filter: blur(20px);
-  animation: drift 9s var(--ease-in-out) infinite alternate;
+  /* one drift out and back when the screen opens, then still: a blurred layer moving all the time kept
+     the GPU busy while the window sat open next to the game */
+  animation: drift 4.5s var(--ease-in-out) 2 alternate;
   pointer-events: none;
 }
 
@@ -1425,4 +1427,17 @@ input[type="color"] {
 .partner-logo {
   display: block;
   flex: none;
+}
+
+/* the system asks for less motion: nothing loops (last in the file: it wins over the rules above) */
+@media (prefers-reduced-motion: reduce) {
+  .hero-glow,
+  .rail-badge,
+  .capture.tone-good .pulse,
+  .link-live .pulse,
+  .progress::after,
+  .st-wait .step-dot .ico,
+  .status-hero.tone-good .status-dot {
+    animation: none;
+  }
 }
