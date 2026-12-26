@@ -5,7 +5,7 @@ import type { Vec2 } from '@ang/albion'
 import { type GameData, shapeExtent } from '@ang/game-data'
 import { battleMountAt, mountedThrough } from '../battle-mounts'
 import { type Comp, type DefenseRole, ENGAGE_SPELLS, type Role } from '../comp'
-import { ccEnd, ccOfHit, ccSource, controlOn, freeMs, shownAsHit, unableOn } from '../control'
+import { ccEnd, ccOfHit, ccSource, controlOn, freeMs, freezesEnemies, shownAsHit, unableOn } from '../control'
 import { cooldownAt, onlyBoostsCooldowns } from '../cooldown'
 import { defenseHelp } from '../defense-help'
 import { protectsTeam } from '../defense-scope'
@@ -248,7 +248,8 @@ export function evaluateDefense(
         c.spellInfo != null &&
         enemyOn(c) &&
         (c.targetEntity as { player: Player }).player.name === who &&
-        gd.spellEffects(c.spellInfo.name).cc.length > 0,
+        gd.spellEffects(c.spellInfo.name).cc.length > 0 &&
+        !freezesEnemies(c.spellInfo.name),
     )
   // a cleanse answers their CC that fell in the engage, a beat after its end at most: a root seconds later is the next
   // fight's (2026-12-23 audit A-23-8: a DPS in our counter-drop owed a cleanse for a root 1,5 s after their engage)
@@ -354,7 +355,7 @@ export function evaluateDefense(
   /**
    * Why a personal defensive was due in [from, to] (null: it was not), per what it does (albion-expert, 2026-12-21): a
    * personal one is no "under 70%" button. Down (died, knocked down) makes any due. Purity (displacement immunity and a
-   * push): pulled, pushed or stunned by their skill while not silenced. Dragonslayer: 40% of the health lost within 3 s,
+   * push): pulled, pushed or stunned by their skill while not silenced (a Time Freeze, a stasis, never). Dragonslayer: 40% of the health lost within 3 s,
    * ending under half. Cleric (a 1.5 s armed save): 50% within 2 s, ending under 40%. Health alone never makes Purity due;
    * health unseen proves nothing.
    */
@@ -372,6 +373,8 @@ export function evaluateDefense(
           enemyOn(c) &&
           (c.targetEntity as { player: Player }).player.name === who &&
           gd.spellEffects(c.spellInfo.name).cc.some(([k]) => PURITY_ANSWERS.has(k)) &&
+          // their Time Freeze (a stun in the game data) froze them invulnerable: nothing to answer (99b3e8fa)
+          !freezesEnemies(c.spellInfo.name) &&
           !silenced.some((x) => x.t <= c.t && x.end > c.t) &&
           !busy(who, c.t, skill),
       )
@@ -448,7 +451,13 @@ export function evaluateDefense(
     }
     const hit = between(world.hits, from, to).find((h) => h.change < 0 && enemyOn(h) && on(h))?.t
     const cc = between(world.casts, from, to).find(
-      (c) => c.kind === 'hit' && c.spellInfo != null && enemyOn(c) && on(c) && gd.spellEffects(c.spellInfo.name).cc.length > 0,
+      (c) =>
+        c.kind === 'hit' &&
+        c.spellInfo != null &&
+        enemyOn(c) &&
+        on(c) &&
+        gd.spellEffects(c.spellInfo.name).cc.length > 0 &&
+        !freezesEnemies(c.spellInfo.name),
     )?.t
     return hit == null ? (cc ?? null) : cc == null ? hit : Math.min(hit, cc)
   }

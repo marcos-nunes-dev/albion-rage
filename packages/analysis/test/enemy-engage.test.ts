@@ -23,6 +23,7 @@ const SPELLS: Record<number, [string, number, string]> = {
   14: ['SILENCE_TEST', 0, ''],
   15: ['ROOT_TEST', 0, ''],
   16: ['ROOT_TEST_MOBS', 0, ''],
+  17: ['TIME_FREEZE', 0, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -35,6 +36,8 @@ const gd = createGameData({
     SILENCE_TEST: { t: 'unit', cc: [['silence', 5]] },
     ROOT_TEST: { t: 'unit', cc: [['root', 2.5]] },
     ROOT_TEST_MOBS: { t: 'unit', cc: [['root', 5]] },
+    // the game data gives Time Freeze a stun: a stasis that makes its target invulnerable
+    TIME_FREEZE: { t: 'unit', cc: [['stun', 2.5]] },
   } as never,
   itemSpells: {},
   // a 26 m throw drawing a 6 m line (Tainted Steel) and a 5 m circle on the ground
@@ -602,7 +605,7 @@ describe('defenders far from the engage', () => {
         },
       }).defense.roles[0]
     // A (Player1) dropped to 24%; B (Player2, the personal defensive ready) took one hit of 500 down to `bHealth`
-    const statusOf = (bSpell: number, bName: string, bHealth: number, knocked = false) => {
+    const statusOf = (bSpell: number, bName: string, bHealth: number, knocked = false, ccSpell = 9) => {
       const seen = Array.from({ length: 51 }, (_, i) => i * 1000 - 20_000)
       const b = { ...player('Player2', true, bSpell), defenseRoles: [roleOf(bName)], seen } as P
       const a = { ...player('Player1', true, 7), defenseRoles: [roleOf('IMMUNEAREA')], seen } as P
@@ -628,7 +631,7 @@ describe('defenders far from the engage', () => {
         (w.casts as unknown[]).push({
           t: 10_900,
           kind: 'hit',
-          spellInfo: gd.spell(9),
+          spellInfo: gd.spell(ccSpell),
           casterEntity: { kind: 'player', player: e3 },
           targetEntity: { kind: 'player', player: b },
         })
@@ -651,6 +654,8 @@ describe('defenders far from the engage', () => {
     const knocked = statusOf(8, 'CASTBUBBLE', 830, true)
     expect(knocked.b).toBe('notUsed')
     expect(knocked.bIssue).toMatch(/^levou o CC de e3 (.+) e não se protegeu/)
+    // their Time Freeze on them (a stun in the game data) froze them invulnerable: nothing for Purity to answer (99b3e8fa)
+    expect(statusOf(8, 'CASTBUBBLE', 830, true, 17).b).toBe('calm')
   })
 
   it('a defender whose position nobody saw and the engage never hit is unplaced, however much of the group it caught', () => {

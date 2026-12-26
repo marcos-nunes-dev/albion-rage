@@ -13,6 +13,8 @@ import type { Cast, CcShown, Player, World } from './world'
 
 /** Skills that make the enemies they hold invulnerable (root spell names): the Great Arcane's Time Freeze. */
 export const FREEZES_ENEMIES = ['TIME_FREEZE']
+/** A skill that freezes its targets (FREEZES_ENEMIES): its "stun" leaves them invulnerable, no danger to answer. */
+export const freezesEnemies = (spell: string): boolean => FREEZES_ENEMIES.some((f) => inFamily(spell, f))
 
 /**
  * The word for a player held by a CC, one for every surface (the verdicts, a death's sequence, the Brawl): by its kind,
@@ -35,7 +37,7 @@ export const CC_WORDS: Readonly<Record<string, string>> = {
 
 /** A CC's kind as the surfaces tell it apart: a freezing skill is 'freeze', whatever kind the game data gives it. */
 export function ccKindOf(spell: string, kind: string): string {
-  return FREEZES_ENEMIES.some((f) => inFamily(spell, f)) ? 'freeze' : kind
+  return freezesEnemies(spell) ? 'freeze' : kind
 }
 
 /** "congelado", "atordoado", "enraizado"…: the word for a player held by this skill's CC (CC_WORDS); 'sob CC' when unknown. */
