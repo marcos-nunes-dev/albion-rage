@@ -1,6 +1,17 @@
 import { alliancesOf, sideNameOf } from '@ang/analysis'
 import { describe, expect, it } from 'vitest'
-import { groupBySide, groupLabel, sameSide, sessionTag, sideKey, sideLabel, sideTitle, uniqueLabels } from '../src/battle-report'
+import {
+  groupBySide,
+  groupLabel,
+  MAX_SIDES,
+  sameSide,
+  sessionTag,
+  settleSides,
+  sideKey,
+  sideLabel,
+  sideTitle,
+  uniqueLabels,
+} from '../src/battle-report'
 import type { FightLine } from '../src/battles'
 
 describe('groupBySide', () => {
@@ -91,5 +102,50 @@ describe('a side names its sessions without their ids', () => {
     const id = '6f1c2a9e-1b2c-4d3e-8f4a-5b6c7d8e9f00'
     // encode(sha256(convert_to(id, 'UTF8')), 'hex') in Postgres
     expect(sessionTag(id)).toBe('ef1531ce29343f30b50c49f4ebf18bc00f49067cc970a0e3c7d304386d1438f1')
+  })
+})
+
+describe('settleSides: the sides read are bounded', () => {
+  type G = { name: string; weight: number }
+  const g = (name: string, weight: number): G => ({ name, weight })
+  const run = async (groups: G[], alliesOf: (group: G, all: G[]) => G[]) => {
+    const saved: string[] = []
+    const result = await settleSides<G, string>(groups, {
+      order: (a, b) => b.weight - a.weight,
+      start: () => {},
+      read: (group, all) => ({ reading: group.name, allies: alliesOf(group, all) }),
+      merge: (group, allies) => ({
+        name: [group, ...allies].map((x) => x.name).join('+'),
+        weight: group.weight + allies.reduce((n, a) => n + a.weight, 0),
+      }),
+      save: async (reading) => {
+        saved.push(reading)
+      },
+    })
+    return { ...result, saved }
+  }
+
+  it(`reads only the ${MAX_SIDES} heaviest sides; the others are left (no report of their own)`, async () => {
+    const r = await run([g('a', 1), g('b', 6), g('c', 5), g('d', 4), g('e', 3), g('f', 2)], () => [])
+    expect(r.saved).toEqual(['b', 'c', 'd', 'e'])
+    expect(r.left).toBe(2)
+    expect(r.reads).toBe(MAX_SIDES)
+  })
+
+  it('merges an ally (one past the cap too) and reads again', async () => {
+    const r = await run([g('a', 5), g('b', 4), g('c', 3), g('d', 2), g('e', 1)], (group, all) =>
+      group.name === 'a' ? all.filter((o) => o.name === 'e') : [],
+    )
+    expect(r.saved).toEqual(['a+e', 'b', 'c', 'd'])
+    expect(r.left).toBe(0)
+  })
+
+  it(`never more than ${2 * MAX_SIDES} readings, however many merges the sides would ask`, async () => {
+    // every reading takes the next side as an ally: unbounded, 30 sessions would be merged one by one
+    const many = Array.from({ length: 30 }, (_, i) => g(`s${i}`, 100 - i))
+    const r = await run(many, (group, all) => all.filter((o) => o !== group).slice(0, 1))
+    expect(r.reads).toBeLessThanOrEqual(2 * MAX_SIDES)
+    expect(r.saved).toHaveLength(MAX_SIDES)
+    expect(r.kept).toHaveLength(MAX_SIDES)
   })
 })
