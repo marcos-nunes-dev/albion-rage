@@ -387,7 +387,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('clearUpdaterCache', () => controller.clearUpdaterCache())
   // "Limpar tudo" (Gravações): a native confirmation, louder when something has not gone up yet
   ipcMain.handle('clearRecordings', async () => {
-    const info = controller.clearInfo()
+    const info = await controller.clearInfo()
     const size = sizeText(info.bytes)
     const kept = t('A gravação em andamento fica. As lutas que você não enviou também somem.')
     const options = {

@@ -41,9 +41,9 @@ function fixture(): string {
 }
 
 describe('cleaning the recordings folder', () => {
-  it('keeps 7 days, the raw journals 2, and never what waits for its upload', () => {
+  it('keeps 7 days, the raw journals 2, and never what waits for its upload', async () => {
     const base = fixture()
-    const r = cleanRecordings(base, keep(7))
+    const r = await cleanRecordings(base, keep(7))
     expect(readdirSync(join(base, '2026-11-20')).sort()).toEqual([
       'p-2026-11-20T10-00-00.1-0301.sessao-b.p0.ndjson.gz',
       'p-2026-11-20T10-00-00.1-0301.sessao-b.p0.ndjson.gz.upload.json',
@@ -55,32 +55,32 @@ describe('cleaning the recordings folder', () => {
     expect(r.bytes).toBeGreaterThan(300)
   })
 
-  it('an emptied day folder goes, sub-folders too; the files being written are never touched; 0 = never by age (the journals by theirs)', () => {
+  it('an emptied day folder goes, sub-folders too; the files being written are never touched; 0 = never by age (the journals by theirs)', async () => {
     const base = fixture()
     const open = join(base, '2026-12-15', 'captura-2026-12-15T10-00-00.pcap.gz')
-    cleanRecordings(base, keep(3, { open: new Set([open]) }))
+    await cleanRecordings(base, keep(3, { open: new Set([open]) }))
     expect(readdirSync(join(base, '2026-12-15'))).toEqual(['captura-2026-12-15T10-00-00.pcap.gz'])
     const empty = mkdtempSync(join(tmpdir(), 'ang-retention-'))
     mkdirSync(join(empty, '2026-10-01', '_arquivo-ilegivel'), { recursive: true })
     writeFileSync(join(empty, '2026-10-01', 'a.ndjson.gz'), 'x')
     writeFileSync(join(empty, '2026-10-01', '_arquivo-ilegivel', 'b.ndjson.gz'), 'x')
-    cleanRecordings(empty, keep(7))
+    await cleanRecordings(empty, keep(7))
     expect(existsSync(join(empty, '2026-10-01'))).toBe(false)
     const never = fixture()
-    expect(cleanRecordings(never, keep(0, { rawDays: 7 }))).toEqual({ files: 1, bytes: 300 })
+    expect(await cleanRecordings(never, keep(0, { rawDays: 7 }))).toEqual({ files: 1, bytes: 300, left: expect.any(Number) })
     expect(readdirSync(join(never, '2026-11-20'))).toHaveLength(5)
   })
 
-  it('raw journals: 0 days = none kept (but the open one), 1 day = today and yesterday', () => {
+  it('raw journals: 0 days = none kept (but the open one), 1 day = today and yesterday', async () => {
     const base = fixture()
     const open = join(base, '2026-12-20', 'captura-2026-12-20T10-00-00.pcap.gz')
-    cleanRecordings(base, keep(7, { rawDays: 0, open: new Set([open]) }))
+    await cleanRecordings(base, keep(7, { rawDays: 0, open: new Set([open]) }))
     expect(readdirSync(base, { recursive: true, encoding: 'utf8' }).filter((f) => f.includes('captura-'))).toEqual([
       join('2026-12-20', 'captura-2026-12-20T10-00-00.pcap.gz'),
     ])
   })
 
-  it('over the space limit: the oldest journals first, then the oldest recordings, never what waits nor what is open', () => {
+  it('over the space limit: the oldest journals first, then the oldest recordings, never what waits nor what is open', async () => {
     const base = fixture()
     const big = (day: string, name: string, size: number) => writeFileSync(join(base, day, name), Buffer.alloc(size))
     big('2026-12-15', 'captura-2026-12-15T10-00-00.pcap.gz', 4000)
@@ -89,7 +89,7 @@ describe('cleaning the recordings folder', () => {
     big('2026-12-20', 'p-2026-12-20T10-00-00.1-0301.ndjson.gz', 2000)
     const open = join(base, '2026-12-20', 'p-2026-12-20T10-00-00.1-0301.ndjson.gz')
     // 30 days kept by age; only the limit cleans: 12.5 kB of files under a 3 kB ceiling
-    cleanRecordings(base, keep(30, { rawDays: 7, maxBytes: 3000, open: new Set([open]) }))
+    await cleanRecordings(base, keep(30, { rawDays: 7, maxBytes: 3000, open: new Set([open]) }))
     const left = readdirSync(base, { recursive: true, encoding: 'utf8' }).filter((f) => f.includes('.'))
     expect(left.sort()).toEqual(
       [
@@ -103,7 +103,7 @@ describe('cleaning the recordings folder', () => {
 
   it('counts the space used, by kind, and the days kept', async () => {
     const base = fixture()
-    const before = recordingsUsage(base)
+    const before = await recordingsUsage(base)
     expect(before.days).toBe(3)
     const cache = mkdtempSync(join(tmpdir(), 'ang-updater-'))
     writeFileSync(join(cache, 'installer.exe'), Buffer.alloc(1000))
@@ -111,28 +111,30 @@ describe('cleaning the recordings folder', () => {
     expect(usage).toEqual({ raw: 306, fights: expect.any(Number), pending: expect.any(Number), updaterCache: 1000, days: 3 })
     expect(usage.raw + usage.fights + usage.pending).toBe(before.bytes)
     expect(usage.pending).toBeGreaterThan(7)
-    cleanRecordings(base, keep(7))
-    expect(recordingsUsage(base).bytes).toBeLessThan(before.bytes)
-    expect(cleanRecordings(join(base, 'missing'), keep(7))).toEqual({ files: 0, bytes: 0 })
+    const after = await cleanRecordings(base, keep(7))
+    // what it left is the folder's size (the space limit's next mark, no second walk)
+    expect(after.left).toBe((await recordingsUsage(base)).bytes)
+    expect((await recordingsUsage(base)).bytes).toBeLessThan(before.bytes)
+    expect(await cleanRecordings(join(base, 'missing'), keep(7))).toEqual({ files: 0, bytes: 0, left: 0 })
   })
 })
 
 describe('a small disk: 1 day, and clearing everything', () => {
-  it('1 day keeps today and yesterday, never what waits for its upload', () => {
+  it('1 day keeps today and yesterday, never what waits for its upload', async () => {
     const base = fixture()
-    cleanRecordings(base, keep(1))
+    await cleanRecordings(base, keep(1))
     expect(existsSync(join(base, '2026-12-15'))).toBe(false)
     expect(readdirSync(join(base, '2026-12-20'))).toHaveLength(2)
     expect(readdirSync(join(base, '2026-11-20')).filter((f) => f.includes('sessao-b'))).toHaveLength(2)
   })
 
-  it('clearing everything: the files being written stay; what waits for its upload stays only when asked', () => {
+  it('clearing everything: the files being written stay; what waits for its upload stays only when asked', async () => {
     const base = fixture()
-    expect(pendingParts(base)).toBe(1)
+    expect(await pendingParts(base)).toBe(1)
     const open = new Set(
       ['captura-2026-12-20T10-00-00.pcap.gz', 'p-2026-12-20T10-00-00.1-0301.ndjson.gz'].map((f) => join(base, '2026-12-20', f)),
     )
-    clearRecordings(base, { keepPending: true, open })
+    await clearRecordings(base, { keepPending: true, open })
     expect(readdirSync(join(base, '2026-12-20')).sort()).toEqual([
       'captura-2026-12-20T10-00-00.pcap.gz',
       'p-2026-12-20T10-00-00.1-0301.ndjson.gz',
@@ -143,16 +145,16 @@ describe('a small disk: 1 day, and clearing everything', () => {
     ])
     expect(existsSync(join(base, '2026-12-15'))).toBe(false)
     // "até o que não subiu"
-    const r = clearRecordings(base, { keepPending: false, open })
+    const r = await clearRecordings(base, { keepPending: false, open })
     expect(r.files).toBe(2)
     expect(existsSync(join(base, '2026-11-20'))).toBe(false)
-    expect(pendingParts(base)).toBe(0)
+    expect(await pendingParts(base)).toBe(0)
   })
 
-  it('deleting the raw captures now: only the journals, never the open one', () => {
+  it('deleting the raw captures now: only the journals, never the open one', async () => {
     const base = fixture()
     const open = join(base, '2026-12-20', 'captura-2026-12-20T10-00-00.pcap.gz')
-    const r = clearRecordings(base, { keepPending: true, open: new Set([open]), only: RAW_FILE })
+    const r = await clearRecordings(base, { keepPending: true, open: new Set([open]), only: RAW_FILE })
     expect(r.files).toBe(2)
     expect(readdirSync(join(base, '2026-12-20'))).toHaveLength(2)
     expect(readdirSync(join(base, '2026-11-20'))).toHaveLength(5)
@@ -160,7 +162,7 @@ describe('a small disk: 1 day, and clearing everything', () => {
 })
 
 describe("the player's own files in the recordings folder", () => {
-  it('only what the app writes is ever deleted: not a photo, a sub-folder of theirs, nor what a link points to', () => {
+  it('only what the app writes is ever deleted: not a photo, a sub-folder of theirs, nor what a link points to', async () => {
     const base = fixture()
     const day = join(base, '2026-11-20')
     writeFileSync(join(day, 'foto.jpg'), Buffer.alloc(5000))
@@ -169,18 +171,18 @@ describe("the player's own files in the recordings folder", () => {
     const outside = mkdtempSync(join(tmpdir(), 'ang-outside-'))
     writeFileSync(join(outside, 'c.jpg'), 'x')
     symlinkSync(outside, join(base, '2026-11-21'), 'junction')
-    cleanRecordings(base, keep(1, { rawDays: 0, maxBytes: 1 }))
-    clearRecordings(base, { keepPending: false })
+    await cleanRecordings(base, keep(1, { rawDays: 0, maxBytes: 1 }))
+    await clearRecordings(base, { keepPending: false })
     expect(readdirSync(day).sort()).toEqual(['album', 'foto.jpg'])
     expect(readdirSync(join(day, 'album'))).toEqual(['b.jpg'])
     expect(readdirSync(outside)).toEqual(['c.jpg'])
   })
 
-  it('a file being written is never deleted (one left by a crash goes later)', () => {
+  it('a file being written is never deleted (one left by a crash goes later)', async () => {
     const base = fixture()
     const temp = join(base, '2026-11-20', 'p-2026-11-20T10-00-00.2-0301.ndjson.gz.tmp')
     writeFileSync(temp, 'writing')
-    clearRecordings(base, { keepPending: false })
+    await clearRecordings(base, { keepPending: false })
     expect(existsSync(temp)).toBe(true)
   })
 

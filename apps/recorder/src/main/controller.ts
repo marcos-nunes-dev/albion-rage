@@ -97,6 +97,7 @@ const RETRY_UPLOAD_MS = 60_000
 /**
  * Old recordings are cleaned at start, this often, when a new UTC day begins (a new journal) and when
  * the recording has used half of the room left under the space limit since the last clean (retention.ts).
+ * These cleans wait for a quiet moment, like the autosave: the new UTC day is 21h in Brazil, mid-ZvZ.
  */
 const CLEAN_EVERY_MS = 6 * 60 * 60_000
 /** At least this much written between two cleans set off by the space limit (a folder stuck over it). */
@@ -141,13 +142,20 @@ export class AppController {
   /** The name the last search listed the map being recorded under (it may have no file yet). */
   private listedLiveFile: string | null = null
   private cleanTimer: NodeJS.Timeout | null = null
+  /** A clean asked for in the background (start, the timer, a new day, the space limit): run outside fights. */
+  private cleanDue = false
+  /** Cleans run one at a time (a setting changed while the background one walks the folder). */
+  private cleanChain: Promise<unknown> = Promise.resolve()
+  private cleaning = 0
   private readonly listeners = new Set<(state: AppState) => void>()
 
   constructor(private readonly o: ControllerOptions) {
     this.recorder = new Recorder(o.gd, o.recordingsDir, o.appVersion, {
       rawCapture: o.settings.settings.rawDays > 0,
       // a new day, a new journal: the day that ended may be past the player's choice
-      onRotate: () => setTimeout(() => this.clean(), 1000),
+      onRotate: () => {
+        this.cleanDue = true
+      },
       // a map written: the fights list knows it without reading it
       onWritten: (file, key, digest) => setDigest(this.scanCache, file, key, digest),
     })
@@ -215,24 +223,36 @@ export class AppController {
     this.o.updates.start()
     this.beat(0)
     // after the start settles: the first clean walks every day folder
-    setTimeout(() => this.clean(), 30_000)
-    this.cleanTimer = setInterval(() => this.clean(), CLEAN_EVERY_MS)
+    setTimeout(() => {
+      this.cleanDue = true
+    }, 30_000)
+    this.cleanTimer = setInterval(() => {
+      this.cleanDue = true
+    }, CLEAN_EVERY_MS)
   }
 
   /**
    * Removes what the player's choices say (age, capture journals, space limit), never what waits for
    * upload nor the files being written; and a stale update download.
    */
-  clean(): { files: number; bytes: number } {
+  clean(): Promise<{ files: number; bytes: number }> {
+    this.cleaning++
+    const run = this.cleanChain.then(() => this.cleanOnce()).finally(() => this.cleaning--)
+    this.cleanChain = run
+    return run
+  }
+
+  private async cleanOnce(): Promise<{ files: number; bytes: number }> {
     try {
       const s = this.o.settings.settings
-      const r = cleanRecordings(this.o.recordingsDir, {
+      const written = this.recorder.bytesWritten()
+      const { left, ...r } = await cleanRecordings(this.o.recordingsDir, {
         keepDays: s.keepDays,
         rawDays: s.rawDays,
         maxBytes: s.maxBytes,
         open: this.recorder.openFiles(),
       })
-      this.cleanedAt = { left: recordingsUsage(this.o.recordingsDir).bytes, written: this.recorder.bytesWritten() }
+      this.cleanedAt = { left, written }
       if (r.files) console.log(`limpeza: ${r.files} arquivos, ${Math.round(r.bytes / 1e6)} MB`)
       // never while an update downloads
       if (this.o.updaterCacheDir && this.o.updates.info.progress == null)
@@ -257,25 +277,25 @@ export class AppController {
     return storageUsage(this.o.recordingsDir, this.o.updaterCacheDir ?? null)
   }
 
-  setRawDays(days: number): { files: number; bytes: number } {
+  async setRawDays(days: number): Promise<{ files: number; bytes: number }> {
     if (!validRawDays(days)) throw new Error('Prazo inválido.')
     this.o.settings.update({ rawDays: days })
     this.recorder.setRawCapture(days > 0)
-    const r = this.clean()
+    const r = await this.clean()
     this.emit()
     return r
   }
 
-  setMaxBytes(bytes: number | null): { files: number; bytes: number } {
+  async setMaxBytes(bytes: number | null): Promise<{ files: number; bytes: number }> {
     if (!validMaxBytes(bytes)) throw new Error('Limite inválido.')
     this.o.settings.update({ maxBytes: bytes })
-    const r = this.clean()
+    const r = await this.clean()
     this.emit()
     return r
   }
 
   /** Deletes the capture journals now (the one being written stays). */
-  clearRaw(): { files: number; bytes: number } {
+  clearRaw(): Promise<{ files: number; bytes: number }> {
     return clearRecordings(this.o.recordingsDir, { keepPending: true, open: this.recorder.openFiles(), only: RAW_FILE })
   }
 
@@ -287,23 +307,23 @@ export class AppController {
   }
 
   /** What "clear everything" would remove, and the parts still waiting for their upload (the warning). */
-  clearInfo(): { bytes: number; days: number; pending: number } {
-    return { ...recordingsUsage(this.o.recordingsDir), pending: pendingParts(this.o.recordingsDir) }
+  async clearInfo(): Promise<{ bytes: number; days: number; pending: number }> {
+    return { ...(await recordingsUsage(this.o.recordingsDir)), pending: await pendingParts(this.o.recordingsDir) }
   }
 
   /** Removes every recording of this PC but the run being recorded (and, with keepPending, what waits to go up). */
-  clearAll(keepPending: boolean): { files: number; bytes: number } {
-    const r = clearRecordings(this.o.recordingsDir, { keepPending, open: this.recorder.openFiles() })
+  async clearAll(keepPending: boolean): Promise<{ files: number; bytes: number }> {
+    const r = await clearRecordings(this.o.recordingsDir, { keepPending, open: this.recorder.openFiles() })
     this.uploader?.refresh()
     this.pastFightsById.clear()
     this.emit()
     return r
   }
 
-  setKeepDays(days: number): { files: number; bytes: number } {
+  async setKeepDays(days: number): Promise<{ files: number; bytes: number }> {
     if (!Number.isInteger(days) || days < 0 || days > 365) throw new Error('Prazo inválido.')
     this.o.settings.update({ keepDays: days })
-    const r = this.clean()
+    const r = await this.clean()
     this.emit()
     return r
   }
@@ -548,8 +568,12 @@ export class AppController {
         this.gameRunning = await isGameRunning()
       }
       this.recorder.flushJournal()
-      // over half the room left under the space limit since the last clean
-      if (this.overLimit()) this.clean()
+      // a clean the background asked for, or over half the room left under the space limit since the
+      // last one: outside fights, one at a time, without holding the thread (the walk is asynchronous)
+      if ((this.cleanDue || this.overLimit()) && !this.cleaning && !this.inCombat()) {
+        this.cleanDue = false
+        void this.clean()
+      }
       const combat = this.recorder.live.lastCombatAt
       if (packetAt != null && now - packetAt >= QUIET_SAVE_MS && this.savedQuiet !== packetAt) {
         // the game went quiet (closed, logging off, the PC shutting down): everything on disk now
