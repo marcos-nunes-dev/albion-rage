@@ -181,8 +181,8 @@ export const WEB: Record<string, string> = {
   'Eles entraram. Quem segurou?': 'They engaged. Who held?',
   'O engage deles aliado a aliado: quem foi pego, quem soltou a defensiva e em quanto tempo.':
     'Their engage ally by ally: who got caught, who used their defensive and how fast.',
-  'O ritmo a cada 5 s e cada aliança dos dois lados: dá para ver o minuto em que a luta virou.':
-    'The rhythm every 5 s and every alliance on both sides: you can see the minute the fight turned.',
+  'O ritmo a cada 5 s e cada aliança dos dois lados: dá para ver o minuto em que a luta virou. E quando o grupo montou e saiu sob pressão, quem ficou a pé e morreu depois.':
+    'The rhythm every 5 s and every alliance on both sides: you can see the minute the fight turned. And when the group mounted up and left under pressure, who stayed on foot and died after.',
   'E você, jogou bem?': 'And you, did you play well?',
   'Uma página só sua: seus números contra a guilda e contra quem jogou a mesma função. Você sabe o que melhorar antes da próxima luta.':
     'A page of your own: your numbers against the guild and against those on the same job. You know what to fix before the next fight.',
@@ -471,7 +471,7 @@ export const WEB: Record<string, string> = {
   'A última atualização desta batalha falhou: o relatório pode estar desatualizado.':
     "This battle's last update failed: the report may be out of date.",
   // the home and the download page: the overview by guild, the checkup, the map warning, the language, a forgotten fight
-  'A página de cada jogador →': "Each player's own page →",
+  'Retirada montada no relatório →': 'Mounted retreats in the report →',
   'Visão geral': 'Overview',
   'Quem estava na luta, aliança por aliança e guilda por guilda, e cada função nossa contra a mesma função deles.':
     'Who was in the fight, alliance by alliance and guild by guild, and each of our roles against the same role of theirs.',
@@ -500,6 +500,9 @@ export const WEB: Record<string, string> = {
   'Abre com o Windows': 'Starts with Windows',
   'Liga junto com o PC, direto na bandeja e gravando. Dá para desligar em Configs.':
     'Starts with the PC, straight to the tray and recording. You can turn it off in Configs.',
+  'Card no Discord': 'Discord card',
+  'Enquanto grava, seu perfil do Discord mostra "Jogando Albion Rage". Dá para desligar em Configs.':
+    'While it records, your Discord profile shows "Playing Albion Rage". You can turn it off in Configs.',
   'Português e inglês': 'Portuguese and English',
   'O app inteiro nos dois idiomas, com a troca no menu.': 'The whole app in both languages, switched from the menu.',
   'Versão nova? O ícone perto do relógio ganha um aviso, e o app se atualiza com um clique.':

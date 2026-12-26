@@ -44,7 +44,7 @@ export const HOME_SECTIONS: HomeSection[] = [
     n: '3.0',
     label: 'A luta inteira',
     title: 'Quem levou a luta?',
-    lead: 'O ritmo a cada 5 s e cada aliança dos dois lados: dá para ver o minuto em que a luta virou.',
+    lead: 'O ritmo a cada 5 s e cada aliança dos dois lados: dá para ver o minuto em que a luta virou. E quando o grupo montou e saiu sob pressão, quem ficou a pé e morreu depois.',
     points: [
       ['Aliança por aliança', 'Abates, dano, cura e CC de cada lado, e o nosso contra cada um deles.'],
       ['Um trecho da luta', 'Escolha um trecho no gráfico: o resto da página passa a contar só ele.'],
@@ -87,6 +87,7 @@ export const FEATURES: [string, string][] = [
   ['Diagnóstico', 'Confere o Npcap, o jogo, ExitLag/VPN e a conta, e diz o que fazer em cada problema.'],
   ['Aviso de mapa', 'Abriu o app já dentro do mapa da luta? Ele mostra e toca um aviso até você trocar de mapa.'],
   ['Abre com o Windows', 'Liga junto com o PC, direto na bandeja e gravando. Dá para desligar em Configs.'],
+  ['Card no Discord', 'Enquanto grava, seu perfil do Discord mostra "Jogando Albion Rage". Dá para desligar em Configs.'],
   ['Português e inglês', 'O app inteiro nos dois idiomas, com a troca no menu.'],
   ['Atualiza sozinho', 'Versão nova? O ícone perto do relógio ganha um aviso, e o app se atualiza com um clique.'],
 ]

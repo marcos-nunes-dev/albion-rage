@@ -69,8 +69,8 @@ export default async function Home() {
           </h1>
           <div className="hero-row blur-in d1">
             <p className="lead">{t(HOME_LINE)}</p>
-            <Link className="hero-new" href="#jogador">
-              <b>{t('Novo')}</b> {t('A página de cada jogador →')}
+            <Link className="hero-new" href="#luta">
+              <b>{t('Novo')}</b> {t('Retirada montada no relatório →')}
             </Link>
           </div>
         </section>
