@@ -162,8 +162,10 @@ export function multiPreview(battles: BattleRow[], side: string | null, lang: La
   const image = new URL(`${origin}${multiPath(ids, '/imagem', side)}`)
   // the battles' versions: a fight analyzed again (or a report ready) is a new picture for the chat apps
   image.searchParams.set('v', versionsHash(battles))
+  // crawlers send no cookie: the preview's language goes in its address (the picture's and the page's)
   if (lang === 'en') image.searchParams.set('lang', 'en')
-  return { title, description, url: `${origin}${multiPath(ids, '', side)}`, image: image.toString(), lang }
+  const path = multiPath(ids, '', side)
+  return { title, description, url: `${origin}${path}${lang === 'en' ? '&lang=en' : ''}`, image: image.toString(), lang }
 }
 
 /**

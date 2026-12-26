@@ -94,6 +94,9 @@ describe("several battles' link preview", async () => {
     expect(p?.description).toContain('26 deaths in the fights')
     expect(new URL(p?.image ?? '').searchParams.get('lang')).toBe('en')
     expect(new URL(p?.image ?? '').searchParams.get('lado')).toBe('ours')
+    // the page's address keeps the language too (a crawler sends no cookie), as one battle's does
+    expect(new URL(p?.url ?? '').searchParams.get('lang')).toBe('en')
+    expect(new URL(multiPreview(night, null, 'pt', 'https://albionrage.com')?.url ?? '').searchParams.has('lang')).toBe(false)
   })
 
   it('nothing without a battle', () => {
