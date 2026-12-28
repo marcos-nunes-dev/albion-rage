@@ -395,6 +395,7 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m, tr) => `${tr(m[1] as string)} out of sync: ${m[2]} after ${m[3]}'s CC ended`,
   ],
   [/^soltou com o (.+) e acertou ([\d.]+m?s) depois$/, (m, tr) => `went in with ${tr(m[1] as string)} and hit ${m[2]} later`],
+  [/^caiu ([\d.]+m?s) depois do engage deles abrir, nos alvos do drop$/, "landed $1 after their engage opened, on the drop's targets"],
   [
     /^caiu ([\d.]+m?s) depois do CC de (.+) \((.+)\), que segurou o pack \(janela até ([\d.]+m?s)\)$/,
     (m, tr) => `landed ${m[1]} after ${m[2]}'s CC (${tr(m[3] as string)}), which held the pack (window up to ${m[4]})`,

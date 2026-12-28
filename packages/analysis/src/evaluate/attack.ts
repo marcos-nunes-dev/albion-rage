@@ -5,12 +5,12 @@ import { median, type Vec2 } from '@ang/albion'
 import type { GameData, SpellShape } from '@ang/game-data'
 import { cleansedSomething, isCleanse, isPurge } from '../cleanse'
 import { type AttackRole, type Comp, SLOTS } from '../comp'
-import { ccOfHit, ccSource, HOLDS_POSITION_CC } from '../control'
+import { ccEnd, ccOfHit, ccSource, HOLDS_POSITION_CC } from '../control'
 import { type CooldownInfo, cooldownAt } from '../cooldown'
 import { castOrigin, positions, trackPositionAt as trackAt } from '../enemy-attack'
 import type { Burst, MajorAction } from '../phases'
 import { CORE_MS, type Core, DROP_OWN_MS, inFront, kiteDrop, landingWindowMs, syncedCores } from '../phases'
-import { dropReach, type Reach, skillReach } from '../reach'
+import { dropReach, type Reach, type ReachUse, skillReach } from '../reach'
 import { areaCenter, between, damages, formOwner, inFamily, loadoutRoot, maxOf, minOf, ofSkill } from '../util'
 import { weaponRole } from '../weapon-roles'
 import {
@@ -73,6 +73,8 @@ export function evaluateAttack(
   // shows them): hitting them once it was on is peeling it. A drop target that also dived is still the drop's
   // (2026-12-10: a slam 8,1 s in on 5 targets of the drop)
   const peeled = new Map<MajorAction, string[]>()
+  // ...and the uses that hit their divers too but stayed the drop's (onDropStill): in its sequence and score, never late
+  const kept = new Set<MajorAction>()
   // a use's own hits: up to the player's next use (two slams 3 s apart are two uses)
   const next = (x: MajorAction) =>
     Math.min(x.castT + SEQUENCE_HIT_MS, minOf(whole.actions.filter((y) => y.player === x.player && y.castT > x.castT).map((y) => y.castT)))
@@ -92,7 +94,9 @@ export function evaluateAttack(
       const on = hit.filter((v) => divers.has(v))
       // still the drop's (onDropStill: 2026-12-28 audit A-28-14, a blade circle on 6, 2 of them divers, killing 3 of the
       // drop's targets, was taken out as peel and shown nowhere)
-      if (on.length && !onDropStill(x, hit, targets, on.length, next(x), world, compIn.attack.anchorRole)) peeled.set(x, on)
+      if (!on.length) continue
+      if (onDropStill(x, hit, targets, on.length, next(x), world, compIn.attack.anchorRole)) kept.add(x)
+      else peeled.set(x, on)
     }
   }
   // the drop ends where their engage opened; its own skills landing after that stay in it, late
@@ -158,6 +162,11 @@ export function evaluateAttack(
   const sequence = dropSequence(burst, world, gd)
   const point = dropPoint(sequence, cut, judgedNames)
   const useOf = (x: MajorAction) => sequence.find((y) => y.player === x.player && y.castT === x.castT) ?? null
+  // a use on the drop's pack by where it fell (spotGap, ReachUse as skillReach): blaming (on the pack, so timed and maybe
+  // late) its area's middle within PACK_METERS; crediting (a skill at the point that hit nobody went in with the bulk)
+  // its footprint within it
+  const onPackPlace = (use: Pick<DropUse, 'spell' | 'at' | 'from' | 'aim'> | null, at: Vec2 | null, how: ReachUse) =>
+    use != null && at != null && spotGap(use, at, gd, how) <= PACK_METERS
   const areaOf = (x: MajorAction) => useOf(x)?.at ?? null
   const victims = new Map(burst.actions.map((x) => [x, victimsOf(x, world, next(x)).victims]))
   // the drop's targets: the enemies its skills hit (never one only a setup CC or an auto attack hit)
@@ -175,9 +184,7 @@ export function evaluateAttack(
     const near = burst.actions.flatMap((y) => {
       if (y === x || Math.abs(landedBy(y) - t) > PACK_NOW_MS) return []
       const at = areaOf(y)
-      const own = [...(victims.get(y) ?? [])]
-      const hit = hitByOthers(x, y)
-      return at && own.filter((v) => hit.has(v)).length * 2 > own.length ? [at] : []
+      return at && (targetsShared(victims.get(y) ?? [], hitByOthers(x, y)).mostly ?? 0) > 0.5 ? [at] : []
     })
     return near.length ? geometricMedian(near) : null
   }
@@ -186,25 +193,29 @@ export function evaluateAttack(
    * when its area landed within PACK_METERS of the drop's point, else when more than half of its enemies were hit by the
    * rest of the drop's skills (before their engage cut it). Half of them: the drop's when its area reached where the
    * drop was at that moment (pointAt; a cone or a line along its whole length, from the caster), else another pack.
-   * Never the area's middle alone: a skill cast in a direction reaches far from it (2026-12-10: a curse cone whose middle
-   * was 21,6 m off the point hit the drop's central target, and read as another pack; an Avalanche 4,6 s in, 27 m from
-   * the drop's first point where the drop then was, on 1 enemy of the drop and 1 more read "outro pack" while a Leap at
-   * the same place and moment read late). Its enemies outside the drop (`away`) and the drop's (`ofDrop`); null when
-   * neither told it (its area or its enemies not seen).
+   * The blaming reading (on the pack is timed, maybe late): the area's middle, never only its footprint touching the
+   * point (2026-12-28: an Orb's 27 m line through the spot, its middle 13 m off, on 2 of the drop's enemies and 7 others,
+   * read on the pack and "fora de sincronia"). Never the middle alone for a direction either (2026-12-10: a curse cone
+   * whose middle was 21,6 m off the point hit the drop's central target, and read as another pack; an Avalanche 4,6 s in,
+   * 27 m from the drop's first point where the drop then was, on 1 enemy of the drop and 1 more read "outro pack" while a
+   * Leap at the same place and moment read late). Its enemies outside the drop (`away`) and the drop's (`ofDrop`); null
+   * when neither told it (its area or its enemies not seen).
    */
   const packOf = (x: MajorAction): { on: boolean; away: string[]; ofDrop: string[] } | null => {
-    const at = areaOf(x)
+    const use = useOf(x)
     const own = [...(victims.get(x) ?? [])]
-    if (!at || !point) return null
-    if (distance(at, point) <= PACK_METERS) return { on: true, away: [], ofDrop: [] }
+    if (!use?.at || !point) return null
+    if (onPackPlace(use, point, 'blame')) return { on: true, away: [], ofDrop: [] }
     if (!own.length) return null
     const hit = hitByOthers(x)
     const ofDrop = own.filter((v) => hit.has(v))
     const away = own.filter((v) => !hit.has(v))
-    if (ofDrop.length * 2 !== own.length) return { on: ofDrop.length * 2 > own.length, away, ofDrop }
+    const mostly = targetsShared(own, hit).mostly as number
+    if (mostly !== 0.5) return { on: mostly > 0.5, away, ofDrop }
+    // where the drop then was: along the whole line or cone from the caster (its footprint), the original reading
     const here = pointAt(x)
-    const use = useOf(x)
-    const from = use && gd.spellEffects(x.spell).targeting === 'direction' ? use.from : null
+    const at = use.at
+    const from = gd.spellEffects(x.spell).targeting === 'direction' ? use.from : null
     const reach = here == null ? null : from ? segmentDistance(here, from, [2 * at[0] - from[0], 2 * at[1] - from[1]]) : distance(at, here)
     return { on: reach != null && reach <= PACK_METERS, away, ofDrop }
   }
@@ -230,10 +241,7 @@ export function evaluateAttack(
   const ahead =
     bulk || a.anchorMode !== 'start' || !anchorTimes.length || firstAnchor == null
       ? null
-      : bulkBeforeCc({ ...burst, actions: shapers }, a.anchorRole, firstAnchor, (x) => {
-          const at = areaOf(x)
-          return at != null && point != null && distance(at, point) <= PACK_METERS
-        })
+      : bulkBeforeCc({ ...burst, actions: shapers }, a.anchorRole, firstAnchor, (x) => onPackPlace(useOf(x), point, 'credit'))
   const anchor = bulk?.t ?? ahead?.t ?? firstAnchor
   const anchorMissing = !anchorTimes.length
 
@@ -278,10 +286,9 @@ export function evaluateAttack(
       (y) => y.player.name === who && y.effectT != null && y.effectT <= t + THAW_USE_SLACK_MS && t - y.effectT <= BULK_WINDOW_MS,
     )
     if (!x || !dropBulkSpan || (x.effectT as number) > dropBulkSpan.to + THAW_USE_SLACK_MS) return false
-    const own = [...(victims.get(x) ?? [])]
     const isFreeze = (y: MajorAction) => FREEZES_ENEMIES.some((f) => inFamily(y.spell, f))
     const hit = new Set(burst.actions.filter((y) => y !== x && beforeCut(y) && !isFreeze(y)).flatMap((y) => [...(victims.get(y) ?? [])]))
-    return own.filter((v) => hit.has(v)).length * 2 > own.length
+    return (targetsShared(victims.get(x) ?? [], hit).mostly ?? 0) > 0.5
   }
   for (const fighter of present) {
     // as armed at the drop: a weapon swapped mid-fight changes what they can be asked for
@@ -407,7 +414,7 @@ export function evaluateAttack(
           hit != null &&
           (!dropTargets.size ||
             [...hit.names].some((n) => dropTargets.has(n)) ||
-            (aim != null && point != null && distance(aim, point) <= PACK_METERS))
+            (aim != null && onPackPlace(castArea(world, gd, p.name, name, lateCast.t, aim), point, 'blame')))
         if (hit && !onDrop) {
           const n = hit.names.size
           const offset = lateCast.t - opened
@@ -670,7 +677,19 @@ export function evaluateAttack(
   // a CC of our drop's CC players that held the drop's pack after the anchor (the tank's W root seconds after the E):
   // the drop's core going in together on it is on time with it, never late against the E (2026-12-28 audit A-28-3:
   // four DPS "atrasado" 4-7 s after the E, all of them within 1,6 s of the root the same tank put on 4)
-  const holds = anchor == null ? [] : packHolds(burst, world, gd, a.anchorRole, judgedNames, dropTargets, anchor, cut)
+  // only when the anchor's own window had no core (BULK_MIN of the drop's other roles): a core on the E and another on the
+  // root 5 s later is a drop split in two, the second one late (albion-expert, 2026-12-28)
+  const onAnchor =
+    anchor == null
+      ? 0
+      : new Set(
+          shapers
+            .filter((y) => y.player.attackRole && y.player.attackRole.id !== a.anchorRole)
+            .filter((y) => inTiming(y.effectT, anchor, roleWindow(y.player.attackRole as AttackRole, comp)))
+            .map((y) => y.player.name),
+        ).size
+  const holds =
+    anchor == null || onAnchor >= BULK_MIN ? [] : packHolds(burst, world, gd, a.anchorRole, judgedNames, dropTargets, anchor, cut)
   // once the core went in on one, that hold is the drop's time for everyone landing from its window on: one anchor per
   // use, never the E for some and the root for others (2026-12-28: the fourth DPS read "7.42s depois da âncora" from
   // the E, 3.12 s after the root the three others were timed from)
@@ -706,6 +725,15 @@ export function evaluateAttack(
     mountHolds.map((m) => ({ r: { player: m.x.player, castT: m.x.castT, effectT: m.x.effectT } as AttackResult, hold: m.hold })),
     resync,
   )
+  // a use kept in the drop past their engage's opening on the drop's targets (onDropStill) went in where the drop was:
+  // never late for landing in their engage (albion-expert, 2026-12-28: whoever killed 3 read "atrasado" against the E)
+  for (const r of results) {
+    const x = burst.actions.find((y) => kept.has(y) && y.player.name === r.player.name && y.castT === r.castT)
+    if (!x || r.status !== 'late') continue
+    r.status = 'ok'
+    delete r.orderLate
+    r.issues = [`caiu ${fmtMs(landedBy(x) - (cut as number))} depois do engage deles abrir, nos alvos do drop`]
+  }
   // on time, another skill's CC was their drop use: the E's verdict it carried is dropped
   for (const r of results) delete r.fallback
   // the rider whose mount's CC was in it took part: said, never graded (their job is the mount's: battleMount)
@@ -1240,7 +1268,9 @@ export const ELSEWHERE_METERS = 30
  * A use that hit no one, cast far from the drop's point (ELSEWHERE_METERS, or twice the skill's cast range and area): it
  * was no part of this drop (another pack, a chase), as a player that far is 'far' when they did not use it. Never
  * "usou e errou" here (2026-12-20 audit: a slam 109 m from a drop's point read "não acertou ninguém" in it). Where the
- * caster stood decides when it is known: one in the drop who threw it the wrong way did miss it.
+ * caster stood decides when it is known: one in the drop who threw it the wrong way did miss it. A question of reach
+ * (could it land there from where they stood: skillReach, the radius source spotGap reads too), not of where its area
+ * fell: spotGap and targetsShared judge that, for a use that hit someone.
  */
 function missedElsewhere(results: AttackResult[], reference: Vec2 | null, world: World, gd: GameData): void {
   for (const r of results) {
@@ -1286,7 +1316,10 @@ function hitsOutOfView(results: AttackResult[], sequence: DropUse[], world: Worl
   }
 }
 
-/** A use whose area landed farther than this from the drop's point may have fallen on another pack (offPack). */
+/**
+ * A use whose area landed farther than this from the drop's point may have fallen on another pack (packOf): how wide a
+ * pack is, a question apart from the aim's tolerance (comp.spatial.outlierMeters, "fora do ponto").
+ */
 const PACK_METERS = 10
 /** Where the drop was at a moment: its uses landing this close to it (pointAt). */
 const PACK_NOW_MS = 2000
@@ -1296,7 +1329,7 @@ export interface OffPack {
   ofDrop: string[]
 }
 
-/** Sharing at least this share of the smaller of a use's targets and the rest of the drop's = same pack. */
+/** A use's `cover` of the rest of the drop's targets (targetsShared) from which it hit the same pack. */
 const SAME_PACK = 0.5
 
 /** A drop's grade over these players: who did it well, out of those who could. */
@@ -1832,8 +1865,8 @@ function addSpatial(
   const s = comp.spatial
   // The drop's center (dropPoint). Not a "should": a fact.
   const reference = dropPoint(sequence, until, judged)
-  const areaOf = new Map<string, Vec2>()
-  for (const x of sequence) if (x.at && !areaOf.has(x.player.name)) areaOf.set(x.player.name, x.at)
+  const useOf = new Map<string, DropUse>()
+  for (const x of sequence) if (x.at && !useOf.has(x.player.name)) useOf.set(x.player.name, x)
 
   const actions = new Map(burst.actions.map((x) => [x.player.name, x]))
   // the drop itself (before `until`): the pack its skills hit
@@ -1845,14 +1878,15 @@ function addSpatial(
       until != null && r.castT != null
         ? burst.actions.find((x) => x.player.name === r.player.name && x.castT === r.castT)
         : actions.get(r.player.name)
-    const at = areaOf.get(r.player.name)
-    if (reference && r.aim && at) {
+    const use = useOf.get(r.player.name)
+    const at = use?.at
+    if (reference && r.aim && use && at) {
       const target = reference
       r.distanceToReference = distance(at, target)
-      // off the point only when the point is outlierMeters past the edge of the skill's own area: a 15 m blade circle
-      // whose middle is 6,3 m off the point covers it (2026-12-28 audit A-28-4: the drop's top damage read "mirou a
-      // 6.3 m do ponto do drop")
-      r.outlier = r.distanceToReference - areaHalf(r.spell ? gd.spellShape(r.spell) : null) > s.outlierMeters
+      // off the point only when the point is outlierMeters past the edge of the skill's own area (spotGap): a 15 m blade
+      // circle whose middle is 6,3 m off the point covers it (2026-12-28 audit A-28-4: the drop's top damage read "mirou
+      // a 6.3 m do ponto do drop")
+      r.outlier = spotGap(use, target, gd, 'credit') > s.outlierMeters
 
       // Direction only makes sense for directional skills, and needs the caster's own position (app installed). A CC
       // on another pack was aimed at that pack, not the drop's point: no direction note (2026-12-10: "direção 163° fora
@@ -1867,12 +1901,7 @@ function addSpatial(
     }
     if (action?.targets.size) {
       const others = new Set(drop.filter((x) => x.player !== r.player).flatMap((x) => [...x.targets]))
-      if (others.size) {
-        // over the smaller of the two: hitting more enemies than the rest of the drop is never less of the same pack
-        // (2026-12-28 audit A-28-4: 2 of the rest's 3 targets and 3 more read 0,4, another pack)
-        const shared = [...action.targets].filter((t) => others.has(t)).length
-        r.targetOverlap = shared / Math.min(action.targets.size, others.size)
-      }
+      r.targetOverlap = targetsShared(action.targets, others).cover
     }
   }
 
@@ -1888,15 +1917,85 @@ function addSpatial(
 }
 
 /**
- * How far an area reaches from its middle (DropUse.at), the generous reading (a doubt never blames): a circle's radius,
- * a line's half length or half width, a cone's half depth or half width at its middle. 0 without a shape.
+ * How far `point` is from where a use fell (m), the one reading of "on the drop's spot" and "on its pack", by what it is
+ * for (ReachUse, as skillReach):
+ * - 'credit' (excusing: addSpatial's "fora do ponto", a skill at the point that hit nobody): from its real footprint, 0
+ *   inside it. A circle: its radius from the same source as skillReach (gd.spellArea, else its shape). A line or a cone
+ *   from the caster toward the aim, as the game draws it (2026-12-28 review: half a line's length in every direction
+ *   made a sideways miss "on the spot"); its direction not known, around its middle by its largest half (areaHalf);
+ * - 'blame' (on the pack, so timed and maybe late: packOf): from its middle. A long area touching the point says nothing
+ *   of which pack it caught (2026-12-28: an Orb's 27 m line through the spot, its middle 13 m off).
  */
-function areaHalf(shape: SpellShape | null): number {
-  if (!shape) return 0
+export function spotGap(use: Pick<DropUse, 'spell' | 'at' | 'from' | 'aim'>, point: Vec2, gd: GameData, how: ReachUse): number {
+  const at = use.at
+  if (!at) return Number.POSITIVE_INFINITY
+  if (how === 'blame') return distance(at, point)
+  const shape = gd.spellShape(use.spell)
+  const radius = gd.spellArea(use.spell)
+  if (!shape || shape.kind === 'circle') return Math.max(0, distance(at, point) - (radius ?? shape?.radius ?? 0))
+  const from = use.from
+  const aim = use.aim
+  const len = from && aim ? Math.hypot(aim[0] - from[0], aim[1] - from[1]) : 0
+  if (!from || !aim || len < 0.1) return Math.max(0, distance(at, point) - areaHalf(shape))
+  const dir: Vec2 = [(aim[0] - from[0]) / len, (aim[1] - from[1]) / len]
+  const apex: Vec2 = [from[0] + dir[0] * shape.offset, from[1] + dir[1] * shape.offset]
+  if (shape.kind === 'line') {
+    const end: Vec2 = [apex[0] + dir[0] * shape.length, apex[1] + dir[1] * shape.length]
+    return Math.max(0, segmentDistance(point, apex, end) - shape.width / 2)
+  }
+  // a cone: its ring sector [inner, radius] within half its angle of the aim. Inside: 0; else the nearest of its two
+  // straight edges and, within its angle, its two arcs
+  const v: Vec2 = [point[0] - apex[0], point[1] - apex[1]]
+  const r = Math.hypot(v[0], v[1])
+  const theta = Math.atan2(dir[0] * v[1] - dir[1] * v[0], dir[0] * v[0] + dir[1] * v[1])
+  const half = (shape.angle / 2) * (Math.PI / 180)
+  if (Math.abs(theta) <= half) {
+    if (r >= shape.inner && r <= shape.radius) return 0
+    return r < shape.inner ? shape.inner - r : r - shape.radius
+  }
+  const edge = (a: number) => {
+    const d: Vec2 = [dir[0] * Math.cos(a) - dir[1] * Math.sin(a), dir[0] * Math.sin(a) + dir[1] * Math.cos(a)]
+    return segmentDistance(
+      point,
+      [apex[0] + d[0] * shape.inner, apex[1] + d[1] * shape.inner],
+      [apex[0] + d[0] * shape.radius, apex[1] + d[1] * shape.radius],
+    )
+  }
+  return Math.min(edge(half), edge(-half))
+}
+
+/** A shape's largest half around its middle (DropUse.at): spotGap's reading when its direction is not known. */
+function areaHalf(shape: SpellShape): number {
   if (shape.kind === 'circle') return shape.radius
   if (shape.kind === 'line') return Math.max(shape.length, shape.width) / 2
   const mid = (shape.inner + shape.radius) / 2
   return Math.max((shape.radius - shape.inner) / 2, mid * Math.sin(((shape.angle / 2) * Math.PI) / 180))
+}
+
+/** Enemies two uses (or a use and the rest of the drop) must share before the share of the smaller set says anything. */
+const SHARED_MIN = 2
+
+/**
+ * The enemies a use hit (`own`) that the rest of the drop hit too (`others`), one count for every question, read two ways
+ * because the questions blame in opposite directions (uncertainty never blames):
+ * - `cover`, did it hit the drop's pack (addSpatial: "fora do ponto" excused): over the smaller of the two sets, so hitting
+ *   more enemies than the rest is never less of the pack (2026-12-28 audit A-28-4), once SHARED_MIN are shared (one of a
+ *   few is no pack); else over its own;
+ * - `mostly`, were its enemies the drop's (packOf, pointAt, inBulk: on the pack, so timed and maybe late): over its own,
+ *   so a CC that caught 2 of the drop's 3 and 7 others is another pack's, never late in this one (99b3e8fa #25).
+ * Null when either set is empty.
+ */
+export function targetsShared<T>(
+  own: Iterable<T>,
+  others: ReadonlySet<T>,
+): { shared: number; cover: number | null; mostly: number | null } {
+  const mine = new Set(own)
+  let shared = 0
+  for (const x of mine) if (others.has(x)) shared++
+  if (!mine.size) return { shared, cover: null, mostly: null }
+  const mostly = shared / mine.size
+  if (!others.size) return { shared, cover: null, mostly }
+  return { shared, cover: shared >= SHARED_MIN ? shared / Math.min(mine.size, others.size) : mostly, mostly }
 }
 
 /** Radius (m) around the drop's point holding 80% of these uses' aims. */
@@ -2053,6 +2152,19 @@ function victimsOf(x: MajorAction, world: World, until = x.castT + SEQUENCE_HIT_
   return { damage, victims }
 }
 
+/** Where a cast's area was: its aim, the caster's position at the cast (castOrigin) and the area's middle (areaCenter). */
+function castArea(
+  world: World,
+  gd: GameData,
+  player: string,
+  spell: string,
+  t: number,
+  aim: Vec2 | null,
+): Pick<DropUse, 'spell' | 'aim' | 'from' | 'at'> {
+  const from = castOrigin(world, gd, player, spell, t, aim)
+  return { spell, aim, from, at: areaCenter(gd.spellShape(spell), aim, from, gd.spellReach(spell)?.dash ?? 0) }
+}
+
 function dropSequence(burst: Burst, world: World, gd: GameData): DropUse[] {
   return burst.actions
     .map((x) => {
@@ -2060,18 +2172,14 @@ function dropSequence(burst: Burst, world: World, gd: GameData): DropUse[] {
       const enemies = Math.max(x.targets.size, victims.size)
       return {
         player: x.player,
-        spell: x.spell,
         castT: x.castT,
         effectT: x.effectT,
         damage,
         enemies,
         victims: [...victims],
-        aim: x.cast?.target ?? null,
-        from: castOrigin(world, gd, x.player.name, x.spell, x.castT, x.cast?.target ?? null),
-        at: null as Vec2 | null,
+        ...castArea(world, gd, x.player.name, x.spell, x.castT, x.cast?.target ?? null),
       }
     })
-    .map((x) => Object.assign(x, { at: areaCenter(gd.spellShape(x.spell), x.aim, x.from, gd.spellReach(x.spell)?.dash ?? 0) }))
     .sort((p, q) => (p.effectT ?? p.castT) - (q.effectT ?? q.castT))
 }
 
@@ -2188,11 +2296,13 @@ export interface PackHold {
 
 /** Hits of one skill this far apart are two uses of it. */
 const HOLD_USE_GAP_MS = 1000
+/** A CC holding a target at least this long (ccEnd) held them: one cleansed or purged at once held nothing. */
+const HOLD_MIN_MS = 1000
 
 /**
  * The uses of a CC that held enemies in place (HOLDS_POSITION_CC) by our drop's CC players (`ccRole`, of the judged
- * group) landing after the drop's anchor and before their engage cut it, on 2+ of the drop's targets: the pack held
- * again (a tank's W root after the E). From the casts' hits, each use from its first hit.
+ * group) landing after the drop's anchor and before their engage cut it, holding 2+ of the drop's targets HOLD_MIN_MS or
+ * more (ccEnd): the pack held again (a tank's W root after the E). From the casts' hits, each use from its first hit.
  */
 function packHolds(
   burst: Burst,
@@ -2204,19 +2314,24 @@ function packHolds(
   anchor: number,
   cut: number | null,
 ): PackHold[] {
-  const uses: (PackHold & { last: number; key: string; targets: Set<string> })[] = []
+  const uses: (PackHold & { last: number; key: string; targets: Set<string>; held: Set<string> })[] = []
   for (const c of between(world.casts, anchor + 1, cut ?? burst.end)) {
     if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player') continue
     const caster = c.casterEntity.player
     if (!caster.friendly || caster.attackRole?.id !== ccRole || (judged.size && !judged.has(caster.name))) continue
     if (c.targetEntity?.kind !== 'player' || c.targetEntity.player.friendly) continue
-    if (!ccOfHit(gd, c.spellInfo.name, HOLDS_POSITION_CC)) continue
+    const cc = ccOfHit(gd, c.spellInfo.name, HOLDS_POSITION_CC)
+    if (!cc) continue
     const spell = loadoutRoot(gd, caster, c.spellInfo.name)
     const key = `${caster.name}|${spell}`
+    const name = c.targetEntity.player.name
+    // how long it really held them (ccEnd: cut by a cleanse or a purge on them, their own skill)
+    const held = ccEnd(world, gd, c, cc.ms, cc.kind) - c.t >= HOLD_MIN_MS
     const use = uses.findLast((u) => u.key === key)
     if (use && c.t - use.last <= HOLD_USE_GAP_MS) {
       use.last = c.t
-      use.targets.add(c.targetEntity.player.name)
+      use.targets.add(name)
+      if (held) use.held.add(name)
     } else
       uses.push({
         t: c.t,
@@ -2224,11 +2339,12 @@ function packHolds(
         key,
         player: caster.name,
         label: gd.spellLabel(spell),
-        targets: new Set([c.targetEntity.player.name]),
+        targets: new Set([name]),
+        held: new Set(held ? [name] : []),
       })
   }
   return uses
-    .filter((u) => [...u.targets].filter((v) => dropTargets.has(v)).length >= 2)
+    .filter((u) => [...u.held].filter((v) => dropTargets.has(v)).length >= 2)
     .map(({ t, player, label, targets }) => ({ t, player, label, targets }))
 }
 

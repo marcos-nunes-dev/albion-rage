@@ -58,6 +58,9 @@ describe("the analysis' sentences in English", () => {
     expect(en('caiu 3.12s depois do CC de Player1 (Investida Ardilosa), que segurou o pack (janela até 3.00s)')).toMatch(
       /^landed 3\.12s after Player1's CC \(.+\), which held the pack \(window up to 3\.00s\)$/,
     )
+    expect(en('caiu 500ms depois do engage deles abrir, nos alvos do drop')).toBe(
+      "landed 500ms after their engage opened, on the drop's targets",
+    )
   })
 
   it('a sentence built from parts, each part on its own (skill and role names included)', () => {

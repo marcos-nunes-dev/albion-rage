@@ -2178,6 +2178,40 @@ describe('the drop judged by what its skills did', () => {
     expect(statusOf(judged([...tankHits, ...root], 1), 'Player300')).toBe('late')
   })
 
+  // albion-expert, 2026-12-28: a drop split in two (a core on the E, another on the root 5 s later) keeps its second wave
+  // late; a root cleansed at once held nothing to drop on
+  it('no re-timing from a later hold when the E had its own core, nor from a hold cleansed at once', () => {
+    const rooter = player('Tank1', true, 'cc', [-1, 11, 1], '2H_HAMMER')
+    const healer = player('Foe9', false, null)
+    const tankHits = [hitCast(rooter, enemy, DROP + 300, 1), hitCast(rooter, foe2, DROP + 300, 1)]
+    const root = [hitCast(rooter, enemy, DROP + 4700, 12), hitCast(rooter, foe2, DROP + 4750, 12)]
+    const lands = [DROP + 4500, DROP + 5200, DROP + 6300]
+    const onE = [0, 1, 2].map((i) => player(`Player31${i}`, true, 'burst', [-1, -1, 3], 'B'))
+    const first = player('Player309', true, 'burst', [-1, -1, 3], 'B')
+    const late = (extra: Player[], casts: Cast[]) => {
+      const actions = [
+        action(rooter, DROP, DROP + 300, 'GROUNDBREAKER2'),
+        action(first, DROP + 200, DROP + 500, 'FIRE_METEOR'),
+        ...extra.map((p, i) => action(p, DROP + 400 + i * 300, DROP + 700 + i * 300, 'FIRE_METEOR')),
+        ...bombs.map((p, i) => action(p, (lands[i] as number) - 300, lands[i] as number, 'FIRE_METEOR')),
+      ]
+      const hits = [
+        hurt(first, enemy, DROP + 500, 3),
+        ...extra.map((p, i) => hurt(p, enemy, DROP + 700 + i * 300, 3)),
+        ...bombs.map((p, i) => hurt(p, enemy, lands[i] as number, 3)),
+      ]
+      const a = judge(world([rooter, foe2, healer, first, ...extra, ...bombs], { casts, hits }), actions, DROP + 8000)
+      return bombs.map((p) => statusOf(a, p.name))
+    }
+    // the E had its core (Player309 and three more): the root's wave is late
+    expect(late(onE.slice(0, 2), [...tankHits, ...root])).toEqual(['late', 'late', 'late'])
+    // the root cleansed off both 100 ms after it landed: no hold, late against the E
+    const cleansed = [hitCast(healer, enemy, DROP + 4800, 21), hitCast(healer, foe2, DROP + 4850, 21)]
+    expect(late([], [...tankHits, ...root, ...cleansed])).toEqual(['late', 'late', 'late'])
+    // held, with no core on the E: on time with the root
+    expect(late([], [...tankHits, ...root])).toEqual(['ok', 'ok', 'ok'])
+  })
+
   // A-28-4: a blade circle of 15 m whose middle was 6,3 m off the point, on 2 of the rest's targets and 3 more
   it('off the point only past the edge of the skill own area, and hitting more than the rest is never less of its pack', () => {
     const blade = player('Player303', true, 'burst', [-1, -1, 33], 'B')
@@ -2236,7 +2270,9 @@ describe('the drop judged by what its skills did', () => {
     })
     const [ev] = evaluateEngagement(engagement, w, gd, comp)
     const row = (name: string) => ev?.attack?.results.find((r) => r.player.name === name)
-    expect(row('Player305')?.status).not.toBe('peel')
+    // in the drop's score and sequence, never late for landing in their engage (albion-expert, 2026-12-28)
+    expect(row('Player305')?.status).toBe('ok')
+    expect(row('Player305')?.issues).toEqual(['caiu 500ms depois do engage deles abrir, nos alvos do drop'])
     expect(row('Player305')?.spell).toBe('FIRE_METEOR')
     expect(row('Player306')?.status).toBe('peel')
   })
