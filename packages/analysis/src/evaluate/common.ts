@@ -159,6 +159,24 @@ export function pressedAt(world: World, c: Cast): number {
 }
 
 /**
+ * When a drop use was used, the one time its lateness is measured by (the drop's timing against its anchor, a CC that
+ * held the pack, the core around either): its press (pressedAt) plus the skill's nominal cast time and hit delay
+ * (gd.castDelaySeconds, no cast speed), or its landing when that came sooner. Never its landing alone: a 0,5 s cast
+ * pressed on time lands late by nature (albion-expert, 2026-12-28: a Pummeling Strikes pressed 2,4 s after a root
+ * landed 3,1 s after it, "atrasado"); a projectile's flight past its hit delay is not counted, its distance is judged
+ * apart. A use that landed nothing (an interrupted cast) has no time: null. "Antes da âncora" reads the landing.
+ */
+export function dropUseTime(
+  world: World,
+  gd: GameData,
+  x: { castT: number; effectT: number | null; spell: string; cast?: Cast | null },
+): number | null {
+  if (x.effectT == null) return null
+  const press = x.cast?.t != null ? pressedAt(world, x.cast) : x.castT
+  return Math.min(x.effectT, press + gd.castDelaySeconds(x.spell) * 1000)
+}
+
+/**
  * The drop skill (or a defense's: `drop` is the role's) started between `from` and `to` (CastStart) with no cast of it
  * after: cut by the enemy's CC or a knock-back, or cancelled (2026-12-13/14 audits: a Cataclysm cut by a Black Hole
  * read "não usou · estava pronta", 13 verdicts in 6 fights; 2026-12-15: a Guard Rune started on the engage and silenced

@@ -320,6 +320,27 @@ export function buildDamageDown(xml: string): Record<string, [number, number]> {
   return out
 }
 
+/**
+ * A spell's nominal cast time plus its hit delay (castingtime + hitdelay, seconds; no cast speed): from a press, when its
+ * first effect lands at the earliest the game allows. Spell -> seconds, only the ones over 0 (outside the version).
+ */
+export function buildCastDelays(xml: string): Record<string, number> {
+  const out: Record<string, number> = {}
+  let depth = 0
+  for (const tag of scanTags(xml)) {
+    if (tag.type === 'close') {
+      depth--
+      continue
+    }
+    depth++
+    const a = tag.attrs
+    if (depth !== 2 || !TOP_LEVEL.has(tag.name) || !a.uniquename || a.uniquename in out) continue
+    const delay = (Number(a.castingtime) || 0) + (Number(a.hitdelay) || 0)
+    if (delay > 0) out[a.uniquename] = round(delay)
+  }
+  return out
+}
+
 /** Longer than this is a totem or a field left on the map, no use's landing (and never shorter than what we keep). */
 const MAX_LANDING_SECONDS = 8
 /** A landing span this short is inside any effect window: left out of the file. */

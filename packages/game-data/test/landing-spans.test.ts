@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildLandingSpans } from '../scripts/spell-effects'
+import { buildCastDelays, buildLandingSpans } from '../scripts/spell-effects'
 import { createGameData } from '../src/index'
 
 // Cut from spells.xml: the Spirit Hunter's E (its cast, a 0,81 s strike, then a 4 s trail on the ground), a quick
@@ -49,5 +49,26 @@ describe('landing spans', () => {
     })
     expect(gd.landingSeconds('TAINTED_STEEL#2')).toBe(4.3)
     expect(gd.landingSeconds('QUICK_SLASH')).toBe(0)
+  })
+})
+
+const MINIMAL = {
+  codes: { events: {}, operations: {} },
+  spells: {},
+  items: {},
+  weaponSpells: {},
+  spellEffects: {},
+  itemSpells: {},
+  meta: { version: 'test' } as never,
+}
+
+describe('cast delays', () => {
+  it("a skill's nominal cast time plus its hit delay, nothing of its areas; none when instant", () => {
+    const delays = buildCastDelays(SPELLS)
+    expect(delays.TAINTED_STEEL).toBe(0.3)
+    expect(delays.QUICK_SLASH).toBe(0.3)
+    expect(delays.BEAM).toBeUndefined()
+    expect(createGameData({ ...MINIMAL, castDelays: delays }).castDelaySeconds('QUICK_SLASH')).toBe(0.3)
+    expect(createGameData(MINIMAL).castDelaySeconds('QUICK_SLASH')).toBe(0)
   })
 })

@@ -69,6 +69,7 @@ const SPELLS: Record<number, [string, number, string]> = {
   31: ['QUICK_STUN', 0, ''],
   32: ['TIME_FREEZE_EFFECT', 0, ''],
   33: ['BLADE_AREA', 15, ''],
+  34: ['PUMMELING_STRIKES', 15, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -112,6 +113,8 @@ const gd = createGameData({
   spellAreas: { CHARGE_ROOT: 6 },
   // a blade circle of 15 m (2026-12-28 audit A-28-4)
   spellShapes: { BLADE_AREA: ['circle', 15, 0] },
+  // its cast time (spells.xml castingtime 0.5, hitdelay 0)
+  castDelays: { PUMMELING_STRIKES: 0.5 },
   // the Golem's form (transformations.xml): a transform is known by its form, not by its name
   forms: { SHAPESHIFT_ROCK_ELEMENTAL: { time: 18, spells: ['ROCK_ELEMENTAL_STONE_THROW', 'ROCK_ELEMENTAL_SPLITTING_EARTH'] } },
   meta: { version: 'test' } as never,
@@ -2136,14 +2139,14 @@ describe('the drop judged by what its skills did', () => {
     }) as unknown as World['hits'][number]
   const bombs = [0, 1, 2].map((i) => player(`Player30${i}`, true, 'burst', [-1, -1, 3], 'B'))
 
-  // A-28-3: the tank's E at 0,3 s with one DPS on it, its W root on the same pack at 4,7 s, three DPS landing on the
-  // root 4,5-6,3 s in (a drop in two waves: no bulk moves its time)
+  // A-28-3: the tank's E at 0,3 s with one DPS on it, its W root on the same pack at 4,7 s, three DPS pressing on the
+  // root 4,7-6,3 s in (timed by their press: dropUseTime) (a drop in two waves: no bulk moves its time)
   it('the core going in on a later CC of the tank that held the pack is on time with it; alone, or with no such CC, late', () => {
     // the root on their W
     const rooter = player('Tank1', true, 'cc', [-1, 11, 1], '2H_HAMMER')
     const tankHits = [hitCast(rooter, enemy, DROP + 300, 1), hitCast(rooter, foe2, DROP + 300, 1)]
     const root = [hitCast(rooter, enemy, DROP + 4700, 12), hitCast(rooter, foe2, DROP + 4750, 12)]
-    const lands = [DROP + 4500, DROP + 5200, DROP + 6300]
+    const lands = [DROP + 5000, DROP + 5500, DROP + 6600]
     const first = player('Player309', true, 'burst', [-1, -1, 3], 'B')
     const actions = (n: number) => [
       action(rooter, DROP, DROP + 300, 'GROUNDBREAKER2'),
@@ -2168,9 +2171,33 @@ describe('the drop judged by what its skills did', () => {
     )
     expect(statusOf(after, 'Player308')).toBe('late')
     expect(after.results.find((r) => r.player.name === 'Player308')?.issues).toEqual([
-      `caiu 3.20s depois do CC de Tank1 (${gd.spellLabel('CHARGE_ROOT')}), que segurou o pack (janela até 2.50s)`,
+      `caiu 3.10s depois do CC de Tank1 (${gd.spellLabel('CHARGE_ROOT')}), que segurou o pack (janela até 2.50s)`,
     ])
     for (const p of bombs) expect(statusOf(after, p.name)).toBe('ok')
+    // a 0,5 s cast pressed 1,9 s after the root lands 2,8 s after it: timed by its press and nominal cast (2,4 s), on
+    // time (albion-expert, 2026-12-28: "atrasado 3.12s" for a Pummeling Strikes pressed 2,4 s after the root); pressed
+    // 2,3 s after it, late by 2,8 s, never by its landing
+    const caster = player('Player307', true, 'burst', [-1, -1, 34], 'B')
+    const pressed = (press: number) => {
+      const start = { ...spellCast(caster, DROP + press, 34, 9), kind: 'start' } as Cast
+      const end = spellCast(caster, DROP + press + 600, 34, 9)
+      const land = DROP + press + 900
+      const a = judge(
+        world([rooter, foe2, first, ...bombs, caster], {
+          casts: [...tankHits, ...root, start, end],
+          hits: [...hits, hurt(caster, enemy, land, 34)],
+        }),
+        [...actions(3), { ...action(caster, end.t, land, 'PUMMELING_STRIKES'), cast: end }],
+        DROP + 9000,
+      )
+      return a.results.find((r) => r.player.name === 'Player307')
+    }
+    expect(pressed(6600)?.status).toBe('ok')
+    expect(pressed(6600)?.issues).toEqual([`caiu 2.40s depois do CC de Tank1 (${gd.spellLabel('CHARGE_ROOT')}), que segurou o pack`])
+    expect(pressed(7000)?.status).toBe('late')
+    expect(pressed(7000)?.issues).toEqual([
+      `caiu 2.80s depois do CC de Tank1 (${gd.spellLabel('CHARGE_ROOT')}), que segurou o pack (janela até 2.50s)`,
+    ])
     // no second CC: the E is the drop's time, all three late
     const noRoot = judged(tankHits, 3)
     for (const p of bombs) expect(statusOf(noRoot, p.name)).toBe('late')
@@ -2185,7 +2212,7 @@ describe('the drop judged by what its skills did', () => {
     const healer = player('Foe9', false, null)
     const tankHits = [hitCast(rooter, enemy, DROP + 300, 1), hitCast(rooter, foe2, DROP + 300, 1)]
     const root = [hitCast(rooter, enemy, DROP + 4700, 12), hitCast(rooter, foe2, DROP + 4750, 12)]
-    const lands = [DROP + 4500, DROP + 5200, DROP + 6300]
+    const lands = [DROP + 5000, DROP + 5500, DROP + 6600]
     const onE = [0, 1, 2].map((i) => player(`Player31${i}`, true, 'burst', [-1, -1, 3], 'B'))
     const first = player('Player309', true, 'burst', [-1, -1, 3], 'B')
     const late = (extra: Player[], casts: Cast[]) => {

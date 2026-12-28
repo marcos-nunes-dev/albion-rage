@@ -77,6 +77,8 @@ export interface RawGameData {
   damageDown?: Record<string, [number, number]>
   /** Spell -> seconds after its cast its effects can still land on an enemy (optional: older data). */
   landingSpans?: Record<string, number>
+  /** Spell -> its nominal cast time plus hit delay, seconds (optional: older data). */
+  castDelays?: Record<string, number>
   meta: GameDataMeta
   /** Spell unique name -> Brazilian Portuguese display name (optional, display only). */
   spellNames?: Record<string, string>
@@ -197,6 +199,8 @@ export interface GameData {
    * areas' time (a Spirit Hunter's 4 s trail), its channel, and what those set off. 0 when short or unknown.
    */
   landingSeconds(spell: string): number
+  /** A spell's nominal cast time plus its hit delay (spells.xml castingtime + hitdelay, no cast speed), seconds; 0 unknown. */
+  castDelaySeconds(spell: string): number
   /**
    * The longest CC, in seconds, a player's skill (a weapon's, an item's or a battle mount's, and the spells they set
    * off) puts on another player, of these kinds (every kind when not given): how far back a CC can still hold
@@ -431,6 +435,7 @@ export function createGameData(raw: RawGameData): GameData {
       return d ? { cut: d[0], seconds: d[1] } : null
     },
     landingSeconds: (spell) => raw.landingSpans?.[spell.split('#')[0] as string] ?? 0,
+    castDelaySeconds: (spell) => raw.castDelays?.[spell.split('#')[0] as string] ?? 0,
     longestPlayerCc: (kinds) => {
       const known = longestBy.get(kinds)
       if (known != null) return known

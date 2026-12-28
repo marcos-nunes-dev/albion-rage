@@ -29,7 +29,19 @@ import {
   RESPAWN_CAST,
   type World,
 } from '../world'
-import { cutCast, cutIssue, cutKind, EDGE_SLACK_MS, fmtMs, HELD_STATUS, heldBy, inTiming, pressedAt, whyAbsent } from './common'
+import {
+  cutCast,
+  cutIssue,
+  cutKind,
+  dropUseTime,
+  EDGE_SLACK_MS,
+  fmtMs,
+  HELD_STATUS,
+  heldBy,
+  inTiming,
+  pressedAt,
+  whyAbsent,
+} from './common'
 import { defensiveFreeze, FREEZES_ENEMIES, type FreezeUse, freezeUse, THAW_SLACK_MS } from './freeze'
 import { angle, distance, distanceTo, ENGAGE_POSITION_MS, geometricMedian, segmentDistance, unknownDistance } from './geometry'
 import {
@@ -677,6 +689,12 @@ export function evaluateAttack(
   // a CC of our drop's CC players that held the drop's pack after the anchor (the tank's W root seconds after the E):
   // the drop's core going in together on it is on time with it, never late against the E (2026-12-28 audit A-28-3:
   // four DPS "atrasado" 4-7 s after the E, all of them within 1,6 s of the root the same tank put on 4)
+  // when each use was used, for lateness: one source (common.ts dropUseTime) for every timing of the drop's uses
+  const usedAt = (x: MajorAction) => dropUseTime(world, gd, x)
+  const resultTime = (r: AttackResult) => {
+    const x = burst.actions.find((y) => y.player.name === r.player.name && y.castT === r.castT)
+    return x ? (usedAt(x) ?? (r.effectT as number)) : (r.effectT as number)
+  }
   // only when the anchor's own window had no core (BULK_MIN of the drop's other roles): a core on the E and another on the
   // root 5 s later is a drop split in two, the second one late (albion-expert, 2026-12-28)
   const onAnchor =
@@ -685,7 +703,7 @@ export function evaluateAttack(
       : new Set(
           shapers
             .filter((y) => y.player.attackRole && y.player.attackRole.id !== a.anchorRole)
-            .filter((y) => inTiming(y.effectT, anchor, roleWindow(y.player.attackRole as AttackRole, comp)))
+            .filter((y) => inTiming(usedAt(y), anchor, roleWindow(y.player.attackRole as AttackRole, comp)))
             .map((y) => y.player.name),
         ).size
   const holds =
@@ -695,7 +713,7 @@ export function evaluateAttack(
   // the E, 3.12 s after the root the three others were timed from)
   const resync = (r: AttackResult, window: readonly [number, number]): PackHold | null => {
     if (r.effectT == null) return null
-    const t = r.effectT
+    const t = resultTime(r)
     const x = burst.actions.find((y) => y.player.name === r.player.name && y.castT === r.castT)
     const own = x ? victims.get(x) : undefined
     // the latest hold it landed in or after the window of
@@ -706,7 +724,7 @@ export function evaluateAttack(
       if (own?.size && ![...own].some((v) => h.targets.has(v) || dropTargets.has(v))) return false
       // the core that went in on it: BULK_MIN of the group's other roles landing in its window
       const core = new Set(
-        shapers.filter((y) => y.player.attackRole?.id !== a.anchorRole && inTiming(y.effectT, h.t, window)).map((y) => y.player.name),
+        shapers.filter((y) => y.player.attackRole?.id !== a.anchorRole && inTiming(usedAt(y), h.t, window)).map((y) => y.player.name),
       )
       return core.size >= BULK_MIN
     })
@@ -724,6 +742,7 @@ export function evaluateAttack(
     // (a pseudo result: the chain's texts read only its player; its press and landing, when it opened the drop)
     mountHolds.map((m) => ({ r: { player: m.x.player, castT: m.x.castT, effectT: m.x.effectT } as AttackResult, hold: m.hold })),
     resync,
+    resultTime,
   )
   // a use kept in the drop past their engage's opening on the drop's targets (onDropStill) went in where the drop was:
   // never late for landing in their engage (albion-expert, 2026-12-28: whoever killed 3 read "atrasado" against the E)
@@ -1523,6 +1542,8 @@ export function gradeTiming(
    * (packHolds): `r` is timed from it, never late against the anchor. Null when none.
    */
   resync: (r: AttackResult, window: readonly [number, number]) => PackHold | null = () => null,
+  /** When a landed use was used, for lateness (dropUseTime); without the world, its press when it landed only through what it leaves, else its landing. */
+  timeOf: (r: AttackResult) => number = (r) => (r.lingering && r.castT != null ? r.castT : (r.effectT as number)),
 ): void {
   const a = comp.attack
   const anchorLabel = labelOverride ?? a.roles.find((r) => r.id === a.anchorRole)?.label ?? a.anchorRole
@@ -1651,18 +1672,22 @@ export function gradeTiming(
     const t = r.effectT as number
     if (r.role.id === a.anchorRole) continue
     if (anchor != null) {
-      // landed only through what its skill leaves landing (an enemy walking into a Spirit Hunter's trail 3 s later:
-      // 2026-12-23 audit): its timing is its press, against the drop's
-      const offset = r.lingering && anchorPress != null ? pressOf(r) - anchorPress : t - anchor
+      // late by when it was used (dropUseTime: its press and nominal cast, never a cast time or what its skill leaves
+      // landing seconds later, 2026-12-23/28 audits), early by its landing
+      // (a kite drop's deadline before its closer is an order of landings: the damage must be on them before it, so
+      // it reads the landing)
+      const deadline = !ownWindow(r.role, comp) && a.anchorMode !== 'start'
+      const used = deadline && !r.lingering ? t : timeOf(r)
+      const offset = used - anchor
       const [from, to] = roleWindow(r.role, comp)
       if (offset > to + EDGE_SLACK_MS && withBulk(r)) {
         // 2026-12-10: two Phoenixes cast with the bulk 5 s before the CCs hit nobody, the next ones landed with the CCs
         // and read "atrasado 5,1 s"
-        r.issues.push(`soltou com o ${anchorLabel} e acertou ${fmtMs(offset)} depois`)
+        r.issues.push(`soltou com o ${anchorLabel} e acertou ${fmtMs(t - anchor)} depois`)
       } else if (offset > to + EDGE_SLACK_MS && resync(r, [from, to])) {
         // timed from the hold the core went in on, the same window and slack as against the anchor
         const h = resync(r, [from, to]) as PackHold
-        const gap = t - h.t
+        const gap = used - h.t
         const cc = `do CC de ${h.player} (${h.label}), que segurou o pack`
         if (gap > to + EDGE_SLACK_MS) {
           r.status = 'late'
@@ -1677,12 +1702,12 @@ export function gradeTiming(
               ? `caiu ${fmtMs(offset)} DEPOIS da âncora (${anchorLabel})`
               : `caiu a ${fmtMs(-offset)} da âncora (${anchorLabel}; meta: ≥ ${a.deadlineBeforeAnchorMs}ms antes)`,
         )
-      } else if (offset < from - EDGE_SLACK_MS) {
+      } else if (t - anchor < from - EDGE_SLACK_MS) {
         r.status = 'early'
         r.issues.push(
           a.anchorMode === 'start' && !ownWindow(r.role, comp)
-            ? `caiu ${fmtMs(-offset)} ANTES da âncora (${anchorLabel}): o drop começa por ela`
-            : `caiu ${fmtMs(-offset)} antes da âncora (${anchorLabel}; janela a partir de ${fmtMs(from)})`,
+            ? `caiu ${fmtMs(anchor - t)} ANTES da âncora (${anchorLabel}): o drop começa por ela`
+            : `caiu ${fmtMs(anchor - t)} antes da âncora (${anchorLabel}; janela a partir de ${fmtMs(from)})`,
         )
       }
     }
