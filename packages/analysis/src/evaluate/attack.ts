@@ -2,7 +2,7 @@
 // the combo, the setup and the scoreboard after it.
 
 import { median, type Vec2 } from '@ang/albion'
-import type { GameData } from '@ang/game-data'
+import type { GameData, SpellShape } from '@ang/game-data'
 import { cleansedSomething, isCleanse, isPurge } from '../cleanse'
 import { type AttackRole, type Comp, SLOTS } from '../comp'
 import { ccOfHit, ccSource, HOLDS_POSITION_CC } from '../control'
@@ -87,8 +87,11 @@ export function evaluateAttack(
     const divers = new Set(theirNext?.actions.map((x) => x.player.name).filter((n) => !targets.has(n)))
     for (const x of whole.actions) {
       if (beforeCut(x) || inCore(x)) continue
-      const on = [...victimsOf(x, world, next(x)).victims].filter((v) => divers.has(v))
-      if (on.length) peeled.set(x, on)
+      const hit = [...victimsOf(x, world, next(x)).victims]
+      const on = hit.filter((v) => divers.has(v))
+      // still the drop's (onDropStill: 2026-12-28 audit A-28-14, a blade circle on 6, 2 of them divers, killing 3 of the
+      // drop's targets, was taken out as peel and shown nowhere)
+      if (on.length && !onDropStill(x, hit, targets, on.length, next(x), world, compIn.attack.anchorRole)) peeled.set(x, on)
     }
   }
   // the drop ends where their engage opened; its own skills landing after that stay in it, late
@@ -663,6 +666,27 @@ export function evaluateAttack(
     const x = burst.actions.find((y) => y.player.name === r.player.name && y.castT === r.castT)
     return x ? offPack(x) : null
   }
+  // a CC of our drop's CC players that held the drop's pack after the anchor (the tank's W root seconds after the E):
+  // the drop's core going in together on it is on time with it, never late against the E (2026-12-28 audit A-28-3:
+  // four DPS "atrasado" 4-7 s after the E, all of them within 1,6 s of the root the same tank put on 4)
+  const holds = anchor == null ? [] : packHolds(burst, world, gd, a.anchorRole, judgedNames, dropTargets, anchor, cut)
+  const resync = (r: AttackResult, window: readonly [number, number]): PackHold | null => {
+    if (r.effectT == null) return null
+    const x = burst.actions.find((y) => y.player.name === r.player.name && y.castT === r.castT)
+    const own = x ? victims.get(x) : undefined
+    return (
+      holds.find((h) => {
+        // on the held pack: its enemies the drop's or the held ones (unseen: assumed; 2026-12-28 audit: a Scythe 1 s
+        // after the root on one of the E's targets the root missed)
+        if (!inTiming(r.effectT, h.t, window) || (own?.size && ![...own].some((v) => h.targets.has(v) || dropTargets.has(v)))) return false
+        // the core that went in on it: BULK_MIN of the group's other roles landing in its window, this one included
+        const core = new Set(
+          shapers.filter((y) => y.player.attackRole?.id !== a.anchorRole && inTiming(y.effectT, h.t, window)).map((y) => y.player.name),
+        )
+        return core.size >= BULK_MIN
+      }) ?? null
+    )
+  }
   gradeTiming(
     results,
     anchor,
@@ -674,6 +698,7 @@ export function evaluateAttack(
     (r) => ahead?.members.has(r.player.name) ?? false,
     // (a pseudo result: the chain's texts read only its player; its press and landing, when it opened the drop)
     mountHolds.map((m) => ({ r: { player: m.x.player, castT: m.x.castT, effectT: m.x.effectT } as AttackResult, hold: m.hold })),
+    resync,
   )
   // on time, another skill's CC was their drop use: the E's verdict it carried is dropped
   for (const r of results) delete r.fallback
@@ -1265,7 +1290,7 @@ export interface OffPack {
   ofDrop: string[]
 }
 
-/** Hitting at least this share of the anchor's targets = same pack. */
+/** Sharing at least this share of the smaller of a use's targets and the rest of the drop's = same pack. */
 const SAME_PACK = 0.5
 
 /** A drop's grade over these players: who did it well, out of those who could. */
@@ -1454,6 +1479,11 @@ export function gradeTiming(
   withBulk: (r: AttackResult) => boolean = () => false,
   /** Our battle mounts' CC in the drop (Burst.mountCc): holding them from the start, never graded. */
   mountHolds: { r: AttackResult; hold: CcHold }[] = [],
+  /**
+   * A later CC of the drop's CC players that held its pack and that the drop's core went in on, with `r` in its window
+   * (packHolds): `r` is timed from it, never late against the anchor. Null when none.
+   */
+  resync: (r: AttackResult, window: readonly [number, number]) => PackHold | null = () => null,
 ): void {
   const a = comp.attack
   const anchorLabel = labelOverride ?? a.roles.find((r) => r.id === a.anchorRole)?.label ?? a.anchorRole
@@ -1590,6 +1620,10 @@ export function gradeTiming(
         // 2026-12-10: two Phoenixes cast with the bulk 5 s before the CCs hit nobody, the next ones landed with the CCs
         // and read "atrasado 5,1 s"
         r.issues.push(`soltou com o ${anchorLabel} e acertou ${fmtMs(offset)} depois`)
+      } else if (offset > to + EDGE_SLACK_MS && resync(r, [from, to])) {
+        const h = resync(r, [from, to]) as PackHold
+        const gap = t - h.t
+        r.issues.push(`caiu ${fmtMs(Math.abs(gap))} ${gap < 0 ? 'antes' : 'depois'} do CC de ${h.player} (${h.label}), que segurou o pack`)
       } else if (offset > to + EDGE_SLACK_MS) {
         r.status = 'late'
         r.issues.push(
@@ -1804,7 +1838,10 @@ function addSpatial(
     if (reference && r.aim && at) {
       const target = reference
       r.distanceToReference = distance(at, target)
-      r.outlier = r.distanceToReference > s.outlierMeters
+      // off the point only when the point is outlierMeters past the edge of the skill's own area: a 15 m blade circle
+      // whose middle is 6,3 m off the point covers it (2026-12-28 audit A-28-4: the drop's top damage read "mirou a
+      // 6.3 m do ponto do drop")
+      r.outlier = r.distanceToReference - areaHalf(r.spell ? gd.spellShape(r.spell) : null) > s.outlierMeters
 
       // Direction only makes sense for directional skills, and needs the caster's own position (app installed). A CC
       // on another pack was aimed at that pack, not the drop's point: no direction note (2026-12-10: "direção 163° fora
@@ -1820,8 +1857,10 @@ function addSpatial(
     if (action?.targets.size) {
       const others = new Set(drop.filter((x) => x.player !== r.player).flatMap((x) => [...x.targets]))
       if (others.size) {
+        // over the smaller of the two: hitting more enemies than the rest of the drop is never less of the same pack
+        // (2026-12-28 audit A-28-4: 2 of the rest's 3 targets and 3 more read 0,4, another pack)
         const shared = [...action.targets].filter((t) => others.has(t)).length
-        r.targetOverlap = shared / action.targets.size
+        r.targetOverlap = shared / Math.min(action.targets.size, others.size)
       }
     }
   }
@@ -1835,6 +1874,18 @@ function addSpatial(
   }
 
   return { reference, spread80: spread80Of(results) }
+}
+
+/**
+ * How far an area reaches from its middle (DropUse.at), the generous reading (a doubt never blames): a circle's radius,
+ * a line's half length or half width, a cone's half depth or half width at its middle. 0 without a shape.
+ */
+function areaHalf(shape: SpellShape | null): number {
+  if (!shape) return 0
+  if (shape.kind === 'circle') return shape.radius
+  if (shape.kind === 'line') return Math.max(shape.length, shape.width) / 2
+  const mid = (shape.inner + shape.radius) / 2
+  return Math.max((shape.radius - shape.inner) / 2, mid * Math.sin(((shape.angle / 2) * Math.PI) / 180))
 }
 
 /** Radius (m) around the drop's point holding 80% of these uses' aims. */
@@ -2090,6 +2141,84 @@ function autoAttackRole(p: Player): AttackRole | null {
     drop: { slots: ['E'], spells: [], any: false },
     order: 99,
   }
+}
+
+/**
+ * A use landing once their engage was on that is still the drop's (never peel): one of the drop's targets died by its
+ * player from its cast to `until` (its own hits' end), or a damage skill (not the drop's CC role: a CC landing on their
+ * engage is peeling it, the generous reading) that hit 2+ of the drop's targets and more of them than of their divers.
+ */
+function onDropStill(
+  x: MajorAction,
+  hit: readonly string[],
+  targets: ReadonlySet<string>,
+  divers: number,
+  until: number,
+  world: World,
+  ccRole: string,
+): boolean {
+  const ofDrop = hit.filter((v) => targets.has(v)).length
+  if (x.player.attackRole?.id !== ccRole && ofDrop >= 2 && ofDrop > divers) return true
+  return world.marks.some((m) => {
+    if (m.type === 'knockdown' || m.t < x.castT || m.t > until) return false
+    const victim = m.victim?.kind === 'player' ? m.victim.player.name : m.victimName
+    const by = m.by?.kind === 'player' ? m.by.player.name : m.byName
+    return by === x.player.name && targets.has(victim)
+  })
+}
+
+/** A CC of ours holding the drop's pack in place after its anchor (packHolds): when, whose, its name and whom it held. */
+export interface PackHold {
+  t: number
+  player: string
+  label: string
+  targets: ReadonlySet<string>
+}
+
+/** Hits of one skill this far apart are two uses of it. */
+const HOLD_USE_GAP_MS = 1000
+
+/**
+ * The uses of a CC that held enemies in place (HOLDS_POSITION_CC) by our drop's CC players (`ccRole`, of the judged
+ * group) landing after the drop's anchor and before their engage cut it, on 2+ of the drop's targets: the pack held
+ * again (a tank's W root after the E). From the casts' hits, each use from its first hit.
+ */
+function packHolds(
+  burst: Burst,
+  world: World,
+  gd: GameData,
+  ccRole: string,
+  judged: ReadonlySet<string>,
+  dropTargets: ReadonlySet<string>,
+  anchor: number,
+  cut: number | null,
+): PackHold[] {
+  const uses: (PackHold & { last: number; key: string; targets: Set<string> })[] = []
+  for (const c of between(world.casts, anchor + 1, cut ?? burst.end)) {
+    if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player') continue
+    const caster = c.casterEntity.player
+    if (!caster.friendly || caster.attackRole?.id !== ccRole || (judged.size && !judged.has(caster.name))) continue
+    if (c.targetEntity?.kind !== 'player' || c.targetEntity.player.friendly) continue
+    if (!ccOfHit(gd, c.spellInfo.name, HOLDS_POSITION_CC)) continue
+    const spell = loadoutRoot(gd, caster, c.spellInfo.name)
+    const key = `${caster.name}|${spell}`
+    const use = uses.findLast((u) => u.key === key)
+    if (use && c.t - use.last <= HOLD_USE_GAP_MS) {
+      use.last = c.t
+      use.targets.add(c.targetEntity.player.name)
+    } else
+      uses.push({
+        t: c.t,
+        last: c.t,
+        key,
+        player: caster.name,
+        label: gd.spellLabel(spell),
+        targets: new Set([c.targetEntity.player.name]),
+      })
+  }
+  return uses
+    .filter((u) => [...u.targets].filter((v) => dropTargets.has(v)).length >= 2)
+    .map(({ t, player, label, targets }) => ({ t, player, label, targets }))
 }
 
 /** Setup: crowd control and purges on the enemies from this long before the drop's first cast… */

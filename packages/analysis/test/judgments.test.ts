@@ -68,6 +68,7 @@ const SPELLS: Record<number, [string, number, string]> = {
   30: ['ARCANEORB2_EFFECT', 0, ''],
   31: ['QUICK_STUN', 0, ''],
   32: ['TIME_FREEZE_EFFECT', 0, ''],
+  33: ['BLADE_AREA', 15, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -109,6 +110,8 @@ const gd = createGameData({
     BURNINGARROWS: ['MULTISHOT2_EFFECT', 'HELL_ARROW_DAMAGE'],
   },
   spellAreas: { CHARGE_ROOT: 6 },
+  // a blade circle of 15 m (2026-12-28 audit A-28-4)
+  spellShapes: { BLADE_AREA: ['circle', 15, 0] },
   // the Golem's form (transformations.xml): a transform is known by its form, not by its name
   forms: { SHAPESHIFT_ROCK_ELEMENTAL: { time: 18, spells: ['ROCK_ELEMENTAL_STONE_THROW', 'ROCK_ELEMENTAL_SPLITTING_EARTH'] } },
   meta: { version: 'test' } as never,
@@ -2115,5 +2118,114 @@ describe('could they act in the drop', () => {
     const credited = a.results.find((r) => r.player.name === 'Player65')
     expect(credited?.status).toBe('battleMount')
     expect(credited?.issues).toEqual([`usou ${gd.spellLabel('GROUNDBREAKER2')} da montaria no drop`])
+  })
+})
+
+// 2026-12-28 audit: the drop judged by what its skills did with the group, never by a proxy (the first E only, a fixed
+// 6 m, a share of one's own hits, any hit on a diver)
+describe('the drop judged by what its skills did', () => {
+  const foe2 = player('Foe2', false, null)
+  const foe3 = player('Foe3', false, null)
+  const hurt = (p: Player, target: Player, t: number, spell: number) =>
+    ({
+      t,
+      change: -300,
+      spellInfo: gd.spell(spell),
+      causerEntity: { kind: 'player', player: p },
+      targetEntity: { kind: 'player', player: target },
+    }) as unknown as World['hits'][number]
+  const bombs = [0, 1, 2].map((i) => player(`Player30${i}`, true, 'burst', [-1, -1, 3], 'B'))
+
+  // A-28-3: the tank's E at 0,3 s with one DPS on it, its W root on the same pack at 4,7 s, three DPS landing on the
+  // root 4,5-6,3 s in (a drop in two waves: no bulk moves its time)
+  it('the core going in on a later CC of the tank that held the pack is on time with it; alone, or with no such CC, late', () => {
+    // the root on their W
+    const rooter = player('Tank1', true, 'cc', [-1, 11, 1], '2H_HAMMER')
+    const tankHits = [hitCast(rooter, enemy, DROP + 300, 1), hitCast(rooter, foe2, DROP + 300, 1)]
+    const root = [hitCast(rooter, enemy, DROP + 4700, 12), hitCast(rooter, foe2, DROP + 4750, 12)]
+    const lands = [DROP + 4500, DROP + 5200, DROP + 6300]
+    const first = player('Player309', true, 'burst', [-1, -1, 3], 'B')
+    const actions = (n: number) => [
+      action(rooter, DROP, DROP + 300, 'GROUNDBREAKER2'),
+      action(first, DROP + 200, DROP + 500, 'FIRE_METEOR'),
+      ...bombs.slice(0, n).map((p, i) => action(p, (lands[i] as number) - 300, lands[i] as number, 'FIRE_METEOR')),
+    ]
+    const hits = [hurt(first, enemy, DROP + 500, 3), ...bombs.map((p, i) => hurt(p, enemy, lands[i] as number, 3))]
+    const judged = (casts: Cast[], n: number) =>
+      judge(world([rooter, foe2, first, ...bombs.slice(0, n)], { casts, hits }), actions(n), DROP + 8000)
+
+    const synced = judged([...tankHits, ...root], 3)
+    for (const p of bombs) expect(statusOf(synced, p.name)).toBe('ok')
+    expect(synced.results.find((r) => r.player.name === 'Player301')?.issues).toEqual([
+      `caiu 500ms depois do CC de Tank1 (${gd.spellLabel('CHARGE_ROOT')}), que segurou o pack`,
+    ])
+    // no second CC: the E is the drop's time, all three late
+    const noRoot = judged(tankHits, 3)
+    for (const p of bombs) expect(statusOf(noRoot, p.name)).toBe('late')
+    // the root with one DPS on it: no core went in on it, still late
+    expect(statusOf(judged([...tankHits, ...root], 1), 'Player300')).toBe('late')
+  })
+
+  // A-28-4: a blade circle of 15 m whose middle was 6,3 m off the point, on 2 of the rest's targets and 3 more
+  it('off the point only past the edge of the skill own area, and hitting more than the rest is never less of its pack', () => {
+    const blade = player('Player303', true, 'burst', [-1, -1, 33], 'B')
+    const far = player('Player304', true, 'burst', [-1, -1, 33], 'B')
+    const use = (p: Player, at: [number, number], targets: number[]) => ({
+      ...action(p, DROP + 500, DROP + 800, 'BLADE_AREA', at),
+      targets: new Set(targets),
+    })
+    const actions = [
+      { ...action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [0, 0]), targets: new Set([1, 2]) },
+      { ...action(pierce, DROP + 200, DROP + 500, 'CURSEULTIMATE', [0, 0]), targets: new Set([1, 2]) },
+      use(blade, [8, 0], [1, 2, 3, 4, 5]),
+      use(far, [30, 0], [8, 9]),
+    ] as MajorAction[]
+    const a = judge(world([tank, pierce, blade, far]), actions)
+    const row = (name: string) => a.results.find((r) => r.player.name === name)
+    expect(row('Player303')?.outlier).toBe(false)
+    // 2 of the 4 the rest hit: half of the smaller set, the same pack (2 of its own 5 read 0,4)
+    expect(row('Player303')?.targetOverlap).toBe(0.5)
+    expect(row('Player304')?.outlier).toBe(true)
+  })
+
+  // A-28-14: a blade circle landing once their engage was on, on their diver and two of the drop's targets
+  it("a skill on the drop's targets landing in their engage stays the drop's, even when it caught a diver too", () => {
+    const blade = player('Player305', true, 'burst', [-1, -1, 3], 'B')
+    const peeler = player('Player306', true, 'burst', [-1, -1, 3], 'B')
+    const actions = [
+      ...opening(),
+      action(blade, DROP + 5500, DROP + 6200, 'FIRE_METEOR'),
+      action(peeler, DROP + 5600, DROP + 6300, 'FIRE_METEOR'),
+    ]
+    const burst = { side: 'ours', start: DROP, end: DROP + 12_000, actions } as unknown as Burst
+    const theirs = {
+      side: 'theirs',
+      start: DROP + 5700,
+      end: DROP + 12_000,
+      actions: [foe2].map((p) => ({ player: p, side: 'theirs', castT: DROP + 5700, effectT: DROP + 5800, spell: 'X', targets: new Set() })),
+    } as unknown as Burst
+    const engagement = {
+      start: DROP,
+      end: DROP + 12_000,
+      phases: [
+        { kind: 'attack', start: DROP, end: DROP + 12_000, ours: burst, theirs: null, call: true, wave: 1 },
+        { kind: 'defense', start: DROP + 5700, end: DROP + 12_000, ours: null, theirs, call: null, wave: 1 },
+      ],
+    } as unknown as Engagement
+    const w = world([tank, pierce, blade, peeler, foe2, foe3], {
+      hits: [
+        hurt(pierce, enemy, DROP + 500, 2),
+        hurt(pierce, foe3, DROP + 500, 2),
+        hurt(blade, foe2, DROP + 6200, 3),
+        hurt(blade, enemy, DROP + 6200, 3),
+        hurt(blade, foe3, DROP + 6200, 3),
+        hurt(peeler, foe2, DROP + 6300, 3),
+      ],
+    })
+    const [ev] = evaluateEngagement(engagement, w, gd, comp)
+    const row = (name: string) => ev?.attack?.results.find((r) => r.player.name === name)
+    expect(row('Player305')?.status).not.toBe('peel')
+    expect(row('Player305')?.spell).toBe('FIRE_METEOR')
+    expect(row('Player306')?.status).toBe('peel')
   })
 })

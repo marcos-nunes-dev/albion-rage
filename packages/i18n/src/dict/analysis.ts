@@ -389,6 +389,10 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   ],
   [/^soltou com o (.+) e acertou ([\d.]+m?s) depois$/, (m, tr) => `went in with ${tr(m[1] as string)} and hit ${m[2]} later`],
   [
+    /^caiu ([\d.]+m?s) (antes|depois) do CC de (.+) \((.+)\), que segurou o pack$/,
+    (m, tr) => `landed ${m[1]} ${beforeAfter(m[2] as string)} ${m[3]}'s CC (${tr(m[4] as string)}), which held the pack`,
+  ],
+  [
     /^caiu ([\d.]+m?s) depois do (primeiro CC|grosso do drop), em (\d+) inimigos? fora do drop \((.+?)\)(?: e (\d+) do drop \((.+)\))?$/,
     (m) =>
       `landed ${m[1]} after ${m[2] === 'primeiro CC' ? 'the first CC' : 'the bulk of the drop'}, on ${n(m[3] as string, 'enemy', 'enemies')} outside the drop (${m[4]})${m[5] ? ` and ${m[5]} of the drop (${m[6]})` : ''}`,

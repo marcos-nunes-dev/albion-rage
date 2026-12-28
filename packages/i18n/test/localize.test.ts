@@ -51,6 +51,12 @@ describe("the analysis' sentences in English", () => {
     expect(en('soltou com o grosso do drop e acertou 5.13s depois')).toBe('went in with the bulk of the drop and hit 5.13s later')
   })
 
+  it('a skill timed from a later CC that held the pack', () => {
+    expect(en('caiu 302ms antes do CC de Player1 (Investida Ardilosa), que segurou o pack')).toMatch(
+      /^landed 302ms before Player1's CC \(.+\), which held the pack$/,
+    )
+  })
+
   it('a sentence built from parts, each part on its own (skill and role names included)', () => {
     expect(
       en(
