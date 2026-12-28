@@ -331,6 +331,8 @@ export const WEB: Record<string, string> = {
     ' The recording left the fight {time} into it: after that, only the killboard.',
   ' A gravação acabou quando quem gravava morreu: o resto da luta ficou fora do relatório.':
     ' The recording ended when whoever was recording died: the rest of the fight is not in the report.',
+  ' A gravação acabou quando quem gravava morreu. No killboard, {guilds}: {kbDeaths} mortes e {kbKills} abates (aqui, {deaths} e {kills}); o resto ficou fora do relatório.':
+    ' The recording ended when whoever was recording died. On the killboard, {guilds}: {kbDeaths} deaths and {kbKills} kills (here, {deaths} and {kills}); the rest is not in the report.',
   'Abrindo o relatório': 'Opening the report',
   'Baixando as gravações': 'Downloading the recordings',
   'Juntando os pontos de vista': 'Merging the points of view',

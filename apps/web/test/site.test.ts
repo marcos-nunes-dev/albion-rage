@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { bigFightAfter, fmtDuration, fmtNumber, lastListedAt, searchTerm, startedLate } from '../src/lib/battles'
+import { bigFightAfter, fmtDuration, fmtNumber, lastListedAt, oursMissing, searchTerm, startedLate } from '../src/lib/battles'
 import { originFrom } from '../src/lib/origin'
 import { safeBack, withParam } from '../src/lib/paths'
 
@@ -85,6 +85,30 @@ describe('a bigger fight on the killboard as the recording ended', () => {
 })
 
 // 2026-12-22 audit: 26 recorded × 113 on the killboard, the official battle 13 min older than the recording
+describe("what the recording missed is the default side's, not the official battle's total", () => {
+  // 2026-12-28 audit: 25 kills on the killboard, 20 of them other guilds' fight on the same map
+  const recorded = [
+    { name: 'Guild1', alliance: '', players: 20, kills: 0, deaths: 4 },
+    { name: 'Guild2', alliance: '', players: 20, kills: 4, deaths: 0 },
+  ]
+  it('names the gap of our guilds', () => {
+    expect(oursMissing([{ guild: 'Guild1', deaths: 5, kills: 0 }], recorded)).toEqual({
+      guilds: ['Guild1'],
+      kbDeaths: 5,
+      kbKills: 0,
+      deaths: 4,
+      kills: 0,
+    })
+  })
+  it('nothing missing when ours match, whatever the total', () => {
+    expect(oursMissing([{ guild: 'guild1', deaths: 4, kills: 0 }], recorded)).toBeNull()
+  })
+  it('unknown for checks before it', () => {
+    expect(oursMissing(undefined, recorded)).toBeUndefined()
+    expect(oursMissing([{ guild: 1 }], recorded)).toBeUndefined()
+  })
+})
+
 describe('startedLate', () => {
   const start = '2026-12-22T02:21:55.209Z'
   const official = [{ start: '2026-12-22T02:08:40.240Z', kills: 113, players: 240 }]

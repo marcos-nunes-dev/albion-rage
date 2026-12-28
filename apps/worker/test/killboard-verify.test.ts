@@ -14,6 +14,7 @@ import {
   type RecordedDeath,
   recordedFight,
   seedOf,
+  tallyGuilds,
   verifyFight,
 } from '../src/killboard'
 
@@ -403,5 +404,27 @@ describe('the recorded fight', () => {
     expect(f.deaths[0]?.accounts?.sort()).toEqual(['u1', 'u2'])
     // Guild9 has more players in the lines, but only the default side's guild is looked up
     expect(f.guilds).toEqual(['Guild1'])
+    expect(f.ours).toEqual(['Guild1'])
+  })
+})
+
+describe("the default side's guilds on the killboard", () => {
+  // 2026-12-28 audit: an official battle of 25 kills, 20 of them other guilds' fight on the same map; the
+  // recording's guild died 5 times there (4 recorded): the gap is ours, never the battle's total
+  const official: OfficialBattle = {
+    id: 1,
+    startTime: at(0),
+    endTime: at(9),
+    totalFame: 1,
+    totalKills: 25,
+    players: {
+      a: { name: 'Player1', guildName: 'Guild1', kills: 0, deaths: 2 },
+      b: { name: 'Player2', guildName: 'guild1', kills: 1, deaths: 3 },
+      c: { name: 'Enemy1', guildName: 'Guild2', kills: 4, deaths: 0 },
+      d: { name: 'Other1', guildName: 'Guild3', kills: 10, deaths: 10 },
+    },
+  }
+  it("count only their players' deaths and kills", () => {
+    expect(tallyGuilds([official], ['Guild1'])).toEqual([{ guild: 'Guild1', deaths: 5, kills: 1 }])
   })
 })

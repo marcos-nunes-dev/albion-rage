@@ -111,8 +111,26 @@ export interface OfficialBattle {
   endTime: string
   totalFame: number
   totalKills: number
-  /** Its players (both sides), with their guild and how many times each died in it. */
-  players: Record<string, { name: string; guildName?: string; deaths?: number }>
+  /** Its players (both sides), with their guild and how many times each killed and died in it. */
+  players: Record<string, { name: string; guildName?: string; kills?: number; deaths?: number }>
+}
+
+export interface GuildTally {
+  guild: string
+  deaths: number
+  kills: number
+}
+
+/** The guilds' deaths and kills in the official battles, from the battles' own players. */
+export function tallyGuilds(battles: readonly OfficialBattle[], guilds: readonly string[]): GuildTally[] {
+  return guilds.map((guild) => {
+    const players = battles.flatMap((b) => Object.values(b.players)).filter((p) => same(guild, p.guildName))
+    return {
+      guild,
+      deaths: players.reduce((n, p) => n + (p.deaths ?? 0), 0),
+      kills: players.reduce((n, p) => n + (p.kills ?? 0), 0),
+    }
+  })
 }
 
 export interface Verification {
@@ -129,6 +147,12 @@ export interface Verification {
   attributed?: number
   /** One of the characters that recorded it is among the official battles' players (absent: not known). */
   recorderIn?: boolean
+  /**
+   * The default side's guilds in the official battles: their deaths and kills there. The battles' total kills count
+   * other guilds' fights on the map too (2026-12-28 audit: 25 kills, 20 of them a fight without us), so what the
+   * recording missed is told by these. Absent: the side was not known, or a check before 2026-12-28.
+   */
+  ours?: GuildTally[]
   /** The killboard did not answer: this check does not count as a try. */
   unavailable?: boolean
   /** When this round of checks began (the first check, or the first after a session joined). */
@@ -296,6 +320,8 @@ export interface RecordedFight {
   names: Set<string>
   /** Guilds whose official battles may confirm it, the largest first: the default side's when it is known. */
   guilds: string[]
+  /** The default side's guilds (its friendly ones), when the battle's own line names them. */
+  ours?: string[]
   /** The characters that recorded it (lower case): one of them fought in the official battle. Empty: not known. */
   recorders?: Set<string>
   /** Varies the deaths looked up from one try to the next (the battle and the try). */
@@ -503,6 +529,7 @@ async function check(fight: RecordedFight, guildCache?: GuildBattlesCache): Prom
       // a sign for the audit, not a gate: a recorder who fought without a kill, death or assist is not among
       // the official battle's players (2026-12-16: 1 of 15 real fights)
       recorderIn: recorders.size ? [...recorders].some((r) => theirNames.has(r)) : undefined,
+      ...(fight.ours?.length ? { ours: tallyGuilds(battles, fight.ours) } : {}),
     }
     // deaths found but no official battle (yet), or too few of them: checked again later
     const verdict = judge({
@@ -758,6 +785,7 @@ export function recordedFight(
     deaths: mergeDeaths(seen),
     names,
     guilds: [...guilds.entries()].sort((x, y) => y[1].size - x[1].size).map(([g]) => g),
+    ...(own?.players?.length ? { ours: [...guilds.keys()] } : {}),
     recorders: new Set(
       uploads
         .filter((u) => u.character && fights.some((f) => f.sessionId === u.session_id))

@@ -204,7 +204,20 @@ function KillboardCheck({ check, lang }: { check: BattleCheck; lang: Lang }) {
               kills: fmtNumber(check.after.kills, lang),
             })
           : ''}
-        {ok && check.recorderDied ? t(' A gravação acabou quando quem gravava morreu: o resto da luta ficou fora do relatório.') : ''}
+        {ok && check.recorderDied
+          ? check.ours
+            ? t(
+                ' A gravação acabou quando quem gravava morreu. No killboard, {guilds}: {kbDeaths} mortes e {kbKills} abates (aqui, {deaths} e {kills}); o resto ficou fora do relatório.',
+                {
+                  guilds: check.ours.guilds.join(', '),
+                  kbDeaths: fmtNumber(check.ours.kbDeaths, lang),
+                  kbKills: fmtNumber(check.ours.kbKills, lang),
+                  deaths: fmtNumber(check.ours.deaths, lang),
+                  kills: fmtNumber(check.ours.kills, lang),
+                },
+              )
+            : t(' A gravação acabou quando quem gravava morreu: o resto da luta ficou fora do relatório.')
+          : ''}
         {ok && check.lateStart
           ? t(' A gravação começou {n} min depois do início da luta no killboard.', { n: String(check.lateStart.minutes) })
           : ''}
