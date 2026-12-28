@@ -4,7 +4,7 @@
 import type { GameData } from '@ang/game-data'
 import { battleMountAt, battleMountUnsure, mountedThrough, mountSpans } from '../battle-mounts'
 import type { AttackRole, DefenseRole } from '../comp'
-import { type Control, ccWord, couldAct, FREE_MIN_MS, freeToActMs, unableOn } from '../control'
+import { type Control, ccWord, couldAct, couldActAcross, unableOn } from '../control'
 import { type CooldownInfo, cooldownAt, describeCooldown, EDGE_SLACK_MS } from '../cooldown'
 import { positions, trackPositionAt } from '../enemy-attack'
 import { actedBetween, covered, deadAt, deadSpans } from '../presence'
@@ -405,14 +405,8 @@ export function heldWithAllies(
   const overlap = (c: Control) => merged.reduce((n, [a, b]) => n + Math.max(0, Math.min(b, c.end) - Math.max(a, c.t)), 0)
   const during = controls.filter((c) => overlap(c) > 0)
   if (!during.length) return null
-  let free = 0
-  let total = 0
-  for (const [a, b] of merged) {
-    free += freeToActMs(during, a, b)
-    total += b - a
-  }
-  // the time the allies were held is the whole chance when shorter (control.ts couldActIn)
-  if (free >= Math.min(FREE_MIN_MS, total)) return null
+  // the time the allies were held is the whole chance when shorter (control.ts couldActAcross)
+  if (couldActAcross(during, merged)) return null
   const main = during.reduce((a, b) => (overlap(b) > overlap(a) ? b : a))
   return { t: main.t, issue: `estava ${heldText(main, gd)} enquanto os aliados estavam presos` }
 }

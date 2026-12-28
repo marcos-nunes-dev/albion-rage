@@ -2,8 +2,19 @@
 // defense's window, 60% of a death's fall held, 50% of an engage held). One now, control.ts couldAct: 1,5 s free from
 // when it was owed to the window's end, the short gaps of a CC chain counted as held. 2026-12-24 audit case: a fall of
 // 4,4 s with 2,7 s of it under CC read "Morreu sob CC" (61% held) though the player had 1,7 s free to press a defensive.
+import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { CC_CHAIN_GAP_MS, type Control, couldAct, couldActIn, FREE_MIN_MS, freeToActMs } from '../src/control'
+import {
+  CC_CHAIN_GAP_MS,
+  type Control,
+  ccEnd,
+  chainSpans,
+  couldAct,
+  couldActAcross,
+  couldActIn,
+  FREE_MIN_MS,
+  freeToActMs,
+} from '../src/control'
 
 const cc = (t: number, end: number): Control => ({ t, end, spell: 'STUN', kind: 'stun', by: 'Enemy1' })
 
@@ -46,5 +57,53 @@ describe('could the player act (control.ts couldAct)', () => {
     expect(couldActIn([cc(0, 2000)], 0, 3000)).toBe(false)
     expect(couldActIn([cc(0, 1000)], 0, 3000)).toBe(true)
     expect(couldActIn([], 300, 300)).toBe(false)
+  })
+})
+
+describe('one chain, one free time (control.ts chainSpans, couldActAcross)', () => {
+  it('a hold starting under CC_CHAIN_GAP_MS after the last let go joins it; later, a new one', () => {
+    expect(
+      chainSpans([
+        [2000, 2600],
+        [0, 1000],
+        [1000 + CC_CHAIN_GAP_MS - 1, 1500],
+      ]),
+    ).toEqual([
+      [0, 1500],
+      [2000, 2600],
+    ])
+  })
+  it('several stretches: FREE_MIN_MS free of them all, or all of them when shorter', () => {
+    expect(couldActAcross([cc(0, 500)], [[0, 800]])).toBe(false)
+    expect(couldActAcross([cc(0, 500)], [[600, 1400]])).toBe(true)
+    expect(
+      couldActAcross(
+        [cc(0, 1000)],
+        [
+          [0, 1000],
+          [2000, 3600],
+        ],
+      ),
+    ).toBe(true)
+  })
+})
+
+describe('a root ends at their own movement skill (control.ts ccEnd)', () => {
+  const gd = createGameData({
+    codes: { events: {}, operations: {} },
+    spells: { 1: ['ROOT_X', 0, ''], 2: ['DASH_X', 0, ''], 3: ['BOLT_X', 0, ''] },
+    items: {},
+    weaponSpells: {},
+    spellEffects: { ROOT_X: { t: 'unit', cc: [['root', 2.5]] } } as never,
+    itemSpells: {},
+    spellReach: { DASH_X: [0, 8, 0, 0], BOLT_X: [12, 0, 0, 0] },
+    meta: { version: 'test' } as never,
+  })
+  const root = { t: 1000, kind: 'hit', spellInfo: gd.spell(1), targetEntity: { kind: 'player', player: { name: 'Player1' } } } as never
+  const cast = (t: number, s: number) => ({ t, kind: 'spell', seq: 5, spellInfo: gd.spell(s) }) as never
+  // 2026-12-28 review of A-28-6: a root read 2,56 s on a player who dashed 0,9 s in
+  it('their dash 0,9 s in ends it; any other skill proves nothing (a rooted player casts)', () => {
+    expect(ccEnd(null, gd, root, 2500, 'root', [cast(1900, 2)], [])).toBe(1900)
+    expect(ccEnd(null, gd, root, 2500, 'root', [cast(1900, 3)], [])).toBe(3500)
   })
 })

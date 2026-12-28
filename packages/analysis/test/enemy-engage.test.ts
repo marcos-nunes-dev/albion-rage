@@ -1,6 +1,15 @@
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { computeMetrics, evaluateEngagement, findEngagements, majorActions, oneUseOneVerdict, parseComp, type World } from '../src'
+import {
+  computeMetrics,
+  evaluateEngagement,
+  findEngagements,
+  majorActions,
+  oneCastOneDefense,
+  oneUseOneVerdict,
+  parseComp,
+  type World,
+} from '../src'
 import { heldWithAllies } from '../src/evaluate/common'
 import { evaluateDefense } from '../src/evaluate/defense'
 
@@ -1055,6 +1064,45 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
     expect(run(2500)?.status).toBe('notUsed')
   })
 
+  // albion-expert review of A-28-5: in a dense brawl the next engage's period opens a second after this one's harm; a
+  // Holy Fall 2,8 s after the harm, already in it, read "não usou, pronta" here
+  it('a dense brawl: a use in the next engage within the time it had answers this harm, unless the next harm came first', () => {
+    const run = (nextHarm: boolean) => {
+      const d = { ...player('d', true, 6), defenseRoles: [hfRole], seen } as P
+      const build = (own: [P, number, number][]) =>
+        world({ enemies, allies: [a1, a2, d], casts: [...drop(10_000), ...own], hits: [[e1, a2, 10_500, 1]], deaths: [] })
+      const end = (findEngagements(build([]), gd, comp)[0]?.phases.find((p) => p.theirs)?.theirs?.end ?? 0) as number
+      // their next engage 4 s after this one's end: this period ends 1 s before it
+      const next = end + 4000
+      const w = build([[d, end + 4200, 6]])
+      const death = (who: P, t: number) => ({
+        t,
+        type: 'death',
+        victim: { kind: 'player', player: who },
+        victimName: who.name,
+        by: null,
+        byName: '',
+      })
+      ;(w as unknown as { marks: unknown[] }).marks = [death(a1, end + 1400), ...(nextHarm ? [death(a2, end + 4100)] : [])]
+      const pos = w.positions as Map<string, { t: number; position: [number, number] }[]>
+      pos.set('d', [
+        { t: 10_000, position: [0, 0] },
+        { t: end + 1400, position: [0, 0] },
+        { t: end + 4100, position: [0, 0] },
+      ])
+      pos.set('a1', [{ t: end + 1400, position: [3, 0] }])
+      pos.set('a2', [{ t: end + 4100, position: [3, 0] }])
+      const phase = findEngagements(w, gd, comp)[0]?.phases.find((p) => p.theirs)?.theirs as never
+      return evaluateDefense(phase, [a1, a2, d], [a1, a2, d], w, gd, comp, next).results.find((r) => r.player.name === 'd')
+    }
+    const own = run(false)
+    expect([own?.status, own?.issues[0]]).toEqual(['ok', 'usou 2.80s depois do estrago perto dele (+2.30s do engage)'])
+    // one of ours fell beside them in the next engage before it: that one's answer, judged there
+    const theirs = run(true)
+    expect(theirs?.status).toBe('usedLater')
+    expect(theirs?.issues[0]).toMatch(/depois, no engage seguinte \(julgado lá\)$/)
+  })
+
   // 2026-12-28 audit A-28-10: silenced 1,6 s before the allies' 0,8 s stun, casting through it, read "silenciado enquanto
   // os aliados estavam presos"
   it('held "while the allies were" only by a CC on them while an ally was held', () => {
@@ -1303,7 +1351,7 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
 
     // 2026-12-24 audit A-24-9: "limpou o CC de 12.46s depois do engage", a root 4 s after it ended that opened the next
     it('a cleanse answering a CC seconds after the engage ended is never credited to it', () => {
-      const runLate = (rootAfterEnd: number, cleanseAfterEnd: number) => {
+      const runLate = (rootAfterEnd: number, cleanseAfterEnd: number, otherCleansed = false) => {
         const d = { ...player('d', true, 11), defenseRoles: [cleanseRole], seen } as P
         const build = (own: [P, number, number][]) =>
           world({
@@ -1322,7 +1370,14 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
           { ...stun(e1, a1, end - 400), spellInfo: spell(15) },
           { ...stun(e2, a2, end - 300), spellInfo: spell(15) },
           { ...stun(e1, a1, end + rootAfterEnd), spellInfo: spell(15) },
-        ]
+          // another ally's cleanse taking the engage's own roots off both 0,2 s in
+          ...(otherCleansed
+            ? [
+                { ...stun(allies[2] as P, a1, end - 200), spellInfo: spell(18) },
+                { ...stun(allies[2] as P, a2, end - 200), spellInfo: spell(18) },
+              ]
+            : []),
+        ].sort((x, y) => x.t - y.t)
         const pos = w.positions as Map<string, { t: number; position: [number, number] }[]>
         pos.set('d', [{ t: 10_000, position: [0, 0] }])
         for (const a of ['a1', 'a2'])
@@ -1331,12 +1386,16 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
             Array.from({ length: 20 }, (_, i) => ({ t: 9_000 + i * 1000, position: [4, 0] as [number, number] })),
           )
         const r = evaluateDefense(burst, [a1, a2, d], [a1, a2, d], w, gd, comp, null).results.find((x) => x.player.name === 'd')
-        return r?.issues[0] ?? ''
+        return `${r?.status} ${r?.issues[0] ?? ''}`
       }
       // late for their first CC, on time for one still in the engage: it answered that one
-      expect(runLate(800, 3600)).toMatch(/^limpou o CC de /)
-      // the next CC's: neither credited nor late here (2026-12-28 audit A-28-6: "atrasado 9,95 s" for the best cleanse)
-      expect(runLate(2500, 4000)).toMatch(/^limpou o CC seguinte deles, de /)
+      expect(runLate(800, 3600)).toMatch(/^ok limpou o CC de /)
+      // the engage's own roots held both 2,5 s and nobody cleansed them: a cleanse of the next CC leaves that miss standing
+      // (albion-expert review of A-28-6), never neutral
+      expect(runLate(2500, 5000)).toMatch(/^late /)
+      // the own roots another ally took off: the next CC's, neither credited nor late here (2026-12-28 audit A-28-6:
+      // "atrasado 9,95 s" for the best cleanse)
+      expect(runLate(2500, 5000, true)).toMatch(/^usedLater limpou o CC seguinte deles, de /)
     })
 
     // 2026-12-28 audit A-28-2: a 1 s stun on three, another cleanser took it off 0,67 s in; the second cleanser read "não usou"
@@ -1417,6 +1476,16 @@ describe('one use, one verdict across engages (2026-12-22 review)', () => {
     oneUseOneVerdict([ev(0, [first]), ev(15_000, [second])], () => ({ t: 23_000, spell: 'X' }))
     expect((first as { status: string }).status).toBe('usedLater')
     expect((second as { status: string }).status).toBe('late')
+  })
+  // dense brawl (albion-expert review of A-28-5): pressed after this engage landed, on time for the next one: used for it,
+  // never "on cooldown" here
+  it('one cast on time in two engages, pressed after the first landed: the next one keeps it, here "used for the next"', () => {
+    const first = Object.assign(r('p', 'ok', 18_000) as object, { spell: 'X' }) as never
+    const second = r('p', 'ok', 18_000)
+    oneCastOneDefense([ev(10_000, [first]), ev(16_000, [second])])
+    const f = first as { status: string; issues: string[] }
+    expect([f.status, f.issues[0]]).toEqual(['usedLater', 'usou X 8.00s depois, no engage seguinte (julgado lá)'])
+    expect((second as { status: string }).status).toBe('ok')
   })
   it('judged engages later, or on time there: this engage keeps its own verdict', () => {
     const first = r('p', 'notUsed', null)

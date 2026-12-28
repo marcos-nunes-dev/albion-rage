@@ -7,6 +7,13 @@ import type { DefenseStatus } from './types'
 
 /** A use this long after the engage is late only when one of ours went down near the defender before it. */
 export const LATE_CAP_MS = 10_000
+/**
+ * From when a group defensive was owed, the time it had to be used in: the one length for the time a "não usou" gives it,
+ * how long past the engage its use is looked for, and a late use on time for that harm (gate 'owed'). Not the role's
+ * window (0,8-2,5 s, timed from the engage's landing): a use 0,8-3 s after the harm, inside it, read late (uma-verdade
+ * review of A-28-5).
+ */
+export const OWED_WINDOW_MS = 3000
 
 /** What is known about one late use, all times in ms after the engage opened (its anchor). */
 export interface LateFacts {
@@ -15,14 +22,14 @@ export interface LateFacts {
   /** A cleanse on time for a newer CC on one of ours near them: when that CC landed. */
   cleansedNewerMs?: number | null
   /**
-   * The same, for a CC that landed after this engage's own CC was over (past its end and a beat): the next one's, so the
-   * use is neither credited nor late here (2026-12-28 audit A-28-6: a Purification freeing 7 from a silence 9 s in read
+   * The same, for a CC that landed after this engage's own CC was over (past its end and a beat), when that own CC owed
+   * no cleanse (defense.ts cleanseHold): the next one's, so the use is neither credited nor late here (2026-12-28 audit A-28-6: a Purification freeing 7 from a silence 9 s in read
    * "atrasado 9,95 s" for the engage's first stun, which another cleanse had taken).
    */
   cleansedNextMs?: number | null
   /**
-   * A group defensive: when the harm near them made it owed (defense.ts owedAt), when after the window. Used within the
-   * window's length of it, it answered that harm (the time a "não usou" gives it), never late (2026-12-28 audit A-28-5).
+   * A group defensive: when the harm near them made it owed (defense.ts owedAt). Used within
+   * OWED_WINDOW_MS of it, it answered that harm (the time a "não usou" gives it), never late (2026-12-28 audit A-28-5).
    */
   owedMs?: number | null
   /** On time for a later push of their dive (2 = the second): the first push's harm anywhere, and near them (null: they were not placed). */
@@ -43,7 +50,7 @@ export interface LateFacts {
   answeredHarmMs?: number | null
   /**
    * Real harm near them before the use (one of ours down, 3+ under 70%; personal: they; cleanse: their CC took the group,
-   * defense.ts cleanseHold: 2+ allies held 1,5 s or more, or the cleanser held 1,5 s with another one).
+   * defense.ts cleanseHold: 2+ allies held FREE_MIN_MS or more, or the cleanser held that long with another one).
    */
   harmNear: boolean
   /** One of ours went down near them before it (lifts the 10 s cap). */
@@ -110,8 +117,9 @@ export function judgeLateUse(f: LateFacts, reaction: (offsetMs: number) => strin
       issues: [`usou assim que voltou da recarga, ${fmtMs(back)} depois do engage`],
       gate: 'back',
     }
-  // owed only after the window (their harm near them came later): on time within the window's length of it
-  if (f.owedMs != null && f.owedMs > to && f.offsetMs - f.owedMs <= to - Math.max(0, from))
+  // on time within OWED_WINDOW_MS of the harm near them that made it owed (the time a "não usou" gives it, defense.ts
+  // heldOwed), when that harm came after the engage landed
+  if (f.owedMs != null && f.owedMs > Math.max(0, from) && f.offsetMs - f.owedMs <= OWED_WINDOW_MS)
     return {
       status: 'ok',
       offsetMs: f.offsetMs - f.owedMs,

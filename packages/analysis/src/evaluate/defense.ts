@@ -10,6 +10,7 @@ import {
   ccEnd,
   ccOfHit,
   ccSource,
+  chainSpans,
   controlOn,
   couldActIn,
   FREE_MIN_MS,
@@ -43,7 +44,7 @@ import {
   whyAbsent,
 } from './common'
 import { distance, distanceTo, ENGAGE_POSITION_MS, unknownDistance } from './geometry'
-import { isCall, judgeLateUse } from './late-use'
+import { isCall, judgeLateUse, OWED_WINDOW_MS } from './late-use'
 import type { DefenseEvaluation, DefenseResult, DefenseStatus, EngageStoppers, SurvivalEntry, SurvivalKind } from './types'
 
 /** A defense started this long after its window and cut still answered the engage (a cast starts under the CC it answers). */
@@ -77,20 +78,10 @@ const PERSONAL_LIMIT_MS = 2000
 /** …and on time without a word up to this after a CC chain ended (a burst with no CC: PERSONAL_BURST_OK_MS). */
 const PERSONAL_CC_OK_MS = 1000
 const PERSONAL_BURST_OK_MS = 1500
-/** Two CCs on them this close are one chain (the second landed as the first let go). */
-const CHAIN_SLACK_MS = 200
-
-/**
- * The cleanser held this long by their CC, with another one held, makes the cleanse owed (Marcos, 2026-12-23). Not
- * control.ts FREE_MIN_MS (whether a player could act): this one says how hard their CC hit the group, so a cleanse was due.
- */
-const CLEANSE_SELF_MS = 1500
 /** cleanseHold's `short`: the group held, each one freed before FREE_MIN_MS went by (the time read from it, never typed). */
 const CLEANSE_SHORT = `o CC deles soltou os aliados em menos de ${(FREE_MIN_MS / 1000).toFixed(1).replace('.', ',')} s (acabou, ou outro limpou antes): não dava tempo de limpar`
 /** Their CC landing this long after their engage ended is still its own (a hit a beat after its last skill). */
 const CLEANSE_AFTER_END_MS = 1000
-/** From when a group defensive was owed, the time it had to be used in (the window's own length, 3 s). */
-const OWED_WINDOW_MS = 3000
 
 /** A personal defensive's reasons are looked for this long after the window (the burst it should have answered lands late). */
 const PERSONAL_AFTER_MS = 3000
@@ -123,6 +114,12 @@ function inDanger(world: World, from: number, to: number, struck: Set<string>): 
  * certain).
  */
 const LATE_GATES = new WeakMap<DefenseResult, (t: number, spell: string | null) => DefenseResult>()
+/**
+ * Rows on time for the harm near them that made the defensive owed, after the window (late-use gate 'owed'): one cast also
+ * on time in the next engage stays this one's answer (evaluate.ts oneCastOneDefense), never "já para o engage seguinte".
+ */
+const ANSWERED_HARM = new WeakSet<DefenseResult>()
+export const answeredOwnHarm = (r: DefenseResult): boolean => ANSWERED_HARM.has(r)
 /** Gives a not-used row its late gate (evaluateDefense does, for every not-used row). */
 export function setLateGate(r: DefenseResult, gate: (t: number, spell: string | null) => DefenseResult): void {
   LATE_GATES.set(r, gate)
@@ -170,12 +167,6 @@ export function evaluateDefense(
     burst.start,
     Math.min(burst.end + ENGAGE_AFTER_MS, (nextEnemyStart ?? Number.POSITIVE_INFINITY) - ENGAGE_BEFORE_MS),
   )
-  /**
-   * A group defensive owed by the harm up to `until` has OWED_WINDOW_MS from when it was owed (owedAt), so its use is looked
-   * for up to here: past `until` within that time it is the answer, never "não usou" (2026-12-28 audit A-28-5: a Holy Fall
-   * 0,14 s past `until`, 2,6 s after the harm near them). Never into the next enemy engage's period (its own uses).
-   */
-  const useUntil = Math.max(until, Math.min(until + OWED_WINDOW_MS, (nextEnemyStart ?? Number.POSITIVE_INFINITY) - ENGAGE_BEFORE_MS))
   const attack = enemyAttack(burst, world, gd, until)
   const where = engagePoints(attack, world, burst.start, until)
   const results: DefenseResult[] = []
@@ -372,7 +363,7 @@ export function evaluateDefense(
    * How their CC in `ccs` (cleansableCc's) held the group around the cleanser `who` (`near`: an ally in its reach then),
    * each one's holds chained (CC_CHAIN_GAP_MS) into the longest stretch held. One rule for "não usou" and for late
    * (harmBefore), and for when it is owed:
-   * - `owed` (Marcos, 2026-12-23): 2+ allies held FREE_MIN_MS or more, or the cleanser held CLEANSE_SELF_MS or more with
+   * - `owed` (Marcos, 2026-12-23): 2+ allies held FREE_MIN_MS or more, or the cleanser held that long too with
    *   another one held that long. An ally freed sooner (their CC ended, another cleanse took it) left no time to see it
    *   and press (2026-12-28 audit A-28-2: a 0,6 s stun another cleanser took off at 0,67 s read "não usou");
    * - `short`: the group was held (2+, or the cleanser with one), but too briefly for it: no fault, said so.
@@ -392,20 +383,12 @@ export function evaluateDefense(
       list.push([c.t, heldUntil(c)])
       spans.set(name, list)
     }
-    const longest = (list: [number, number][]): number => {
-      let best = 0
-      let cur: [number, number] | null = null
-      for (const [a, b] of [...list].sort((x, y) => x[0] - y[0])) {
-        if (cur && a <= cur[1] + CC_CHAIN_GAP_MS) cur[1] = Math.max(cur[1], b)
-        else cur = [a, b]
-        best = Math.max(best, cur[1] - cur[0])
-      }
-      return best
-    }
+    // each one's longest chain of holds (control.ts chainSpans)
+    const longest = (list: [number, number][]): number => Math.max(0, ...chainSpans(list).map(([a, b]) => b - a))
     const others = [...spans].filter(([name]) => name !== who).map(([, list]) => longest(list))
     const self = spans.get(who)
     const held = others.filter((ms) => ms >= FREE_MIN_MS).length
-    const owed = held >= 2 || (self != null && longest(self) >= CLEANSE_SELF_MS && held >= 1)
+    const owed = held >= 2 || (self != null && longest(self) >= FREE_MIN_MS && held >= 1)
     return { owed, short: !owed && (others.length >= 2 || (self != null && others.length >= 1)) }
   }
   const cleanseOwed = (ccs: readonly Cast[], who: string, near: (name: string, t: number) => boolean): boolean =>
@@ -483,14 +466,16 @@ export function evaluateDefense(
     reach: number,
     personal: string | null,
     anywhere = false,
+    /** From when the harm counts (the engage's start; the next engage's, asking whether a use answered that one). */
+    from = start,
   ): boolean => {
     // each ally where they were then, the defender where they were then (whereAt): never a position seconds stale
     const near = (name: string, at: number) => anywhere || (me != null && nearAt(who, name, at, reach, me))
-    if (personal) return personalDue(who, personal, start, t) != null
-    if (role.answersCc) return cleanseOwed(cleansableCc(start, Math.min(t - (role.windowMs[1] + 1000), cleanseUntil)), who, near)
-    if (anywhere ? fellNear(start, t, who, null, Number.POSITIVE_INFINITY, true) : fellNear(start, t, who, me, reach)) return true
+    if (personal) return personalDue(who, personal, from, t) != null
+    if (role.answersCc) return cleanseOwed(cleansableCc(from, Math.min(t - (role.windowMs[1] + 1000), cleanseUntil)), who, near)
+    if (anywhere ? fellNear(from, t, who, null, Number.POSITIVE_INFINITY, true) : fellNear(from, t, who, me, reach)) return true
     const low = new Set<string>()
-    for (const h of between(world.hits, start, t))
+    for (const h of between(world.hits, from, t))
       if (h.change < 0 && enemyOn(h) && h.newHealth != null && h.max && h.newHealth / h.max < DANGER_HP) {
         const name = (h.targetEntity as { player: Player }).player.name
         if (near(name, h.t)) low.add(name)
@@ -596,9 +581,12 @@ export function evaluateDefense(
       let free: number | null = null
       let neverFree = false
       if (dueFirst && !dueFirst.fell) {
-        let end = dueFirst.t
-        for (const c of controlOn(world, p, dueFirst.t - 50, dueFirst.t + 15_000, gd).sort((x, y) => x.t - y.t))
-          if (c.t <= end + CHAIN_SLACK_MS && c.end > end) end = c.end
+        // the chain of their CC on them (control.ts chainSpans) holding them as it became due, else none
+        const due = dueFirst.t
+        const chain = chainSpans(controlOn(world, p, due - 50, due + 15_000, gd).map((c) => [c.t, c.end] as const)).find(
+          ([a, b]) => a < due + CC_CHAIN_GAP_MS && b > due,
+        )
+        const end = chain ? chain[1] : due
         free = end
         neverFree = end > dueFirst.t && ownFell(p.name, dueFirst.t, end + 1) != null
       }
@@ -721,6 +709,13 @@ export function evaluateDefense(
               )
               .at(-1)
           : undefined
+        // the engage's own CC owed this cleanse (cleanseHold: held the group long enough, nobody else took it off): a use
+        // on a later CC leaves that miss standing, judged as any late use (albion-expert review of A-28-6: a 2 s stun on 4
+        // nobody cleansed, then an unrelated silence cleansed 8 s later, read neutral)
+        const ownCcOwed = () =>
+          cleanseHold(cleansableCc(anchor + from, Math.min(anchor + to + EDGE_SLACK_MS, cleanseUntil)), p.name, (name, at) =>
+            nearAt(p.name, name, at, blameReach, meRef),
+          ).owed
         const k = role.answersCc ? -1 : pushes.findIndex((at) => onTime(at))
         const pushAt = k >= 0 ? (pushes[k] as number) : null
         // readiness at the window's end; when it came back inside the window, lateness counts from then
@@ -752,12 +747,31 @@ export function evaluateDefense(
             : struckInWindow
               ? harmBefore(at, role, p.name, null, Number.POSITIVE_INFINITY, personal, true)
               : false
+        // pressed in the next enemy engage's period after that one's own harm near them: its answer, judged there, no
+        // credit nor blame here (albion-expert review of A-28-5: a dense brawl's next period opens a second after this harm)
+        const nextRef = groupRef ?? meRef
+        if (
+          nextEnemyStart != null &&
+          t > nextEnemyStart &&
+          nextRef != null &&
+          harmBefore(t, role, p.name, nextRef, blameReach, personal, false, nextEnemyStart)
+        )
+          return {
+            player: fighter,
+            role,
+            castT: null,
+            offsetMs: null,
+            spell: null,
+            cooldown: null,
+            status: 'usedLater',
+            issues: [`usou ${spell ? gd.spellLabel(spell) : 'a skill'} ${fmtMs(t - landedAt)} depois, no engage seguinte (julgado lá)`],
+          }
         const verdict = judgeLateUse(
           {
             offsetMs,
             windowMs: timing,
             cleansedNewerMs: newer && onTime(newer.t) && newer.t <= cleanseUntil ? newer.t - anchor : null,
-            cleansedNextMs: newer && onTime(newer.t) && newer.t > cleanseUntil ? newer.t - anchor : null,
+            cleansedNextMs: newer && onTime(newer.t) && newer.t > cleanseUntil && !ownCcOwed() ? newer.t - anchor : null,
             owedMs: owedNear != null ? owedNear - anchor : null,
             push:
               pushAt != null
@@ -789,7 +803,7 @@ export function evaluateDefense(
           },
           (x) => reactionIssue(x, role),
         )
-        return {
+        const row: DefenseResult = {
           player: fighter,
           role,
           castT: t,
@@ -799,6 +813,8 @@ export function evaluateDefense(
           offsetMs: verdict.offsetMs,
           issues: cut ? verdict.issues.map((x, i) => (i === verdict.issues.length - 1 ? `${x} · ${cut}` : x)) : verdict.issues,
         }
+        if (verdict.gate === 'owed') ANSWERED_HARM.add(row)
+        return row
       }
       // ...or its press (pressedAt): a cast time ending past the window was a reaction on time
       const inWindow =
@@ -964,19 +980,12 @@ export function evaluateDefense(
           const heldOwed =
             owed == null
               ? null
-              : heldBy(
-                  p,
-                  drop,
-                  owed,
-                  Math.min(useUntil, Math.max(anchor + to, owed + OWED_WINDOW_MS)),
-                  'engage',
-                  world,
-                  gd,
-                  anchor + from,
-                  owed,
-                )
-          // used past the engage's period, within the time it had from when it was owed (useUntil): that answer, judged as
-          // any later use (late-use.ts: on time for that harm), never "não usou"
+              : heldBy(p, drop, owed, Math.max(anchor + to, owed + OWED_WINDOW_MS), 'engage', world, gd, anchor + from, owed)
+          // used past the engage's period within OWED_WINDOW_MS of when the harm was done: that answer, judged as any later
+          // use (late-use.ts: on time for that harm), never "não usou" (2026-12-28 audit A-28-5: a Holy Fall 0,14 s past
+          // `until`, 2,6 s after the harm near them). Into the next enemy engage's period too (a dense brawl: it starts a
+          // second after this harm): when that engage's own harm is what it answered (on time there too), one cast one
+          // verdict (evaluate.ts oneCastOneDefense) credits it there and says here it went to the next one
           const answer =
             owedBy != null && !late
               ? usesOf(p.name).find(
@@ -984,7 +993,7 @@ export function evaluateDefense(
                     c.spellInfo != null &&
                     isDropSpell(c.spellInfo, drop) &&
                     c.t > until &&
-                    c.t <= Math.min(useUntil, owedBy.done + OWED_WINDOW_MS + EDGE_SLACK_MS),
+                    c.t <= owedBy.done + OWED_WINDOW_MS + EDGE_SLACK_MS,
                 )
               : undefined
           if (answer) {

@@ -44,6 +44,8 @@ describe('a late use of a defensive', () => {
   // 2026-12-28 audit A-28-5: owed only when the harm near them came, seconds after the window
   it('owed only after the window: on time within its length of when it was owed, late past it', () => {
     expect(judge({ owedMs: 4000 })).toMatchObject({ status: 'ok', offsetMs: 2000, gate: 'owed' })
+    // OWED_WINDOW_MS from it, never the role's shorter window (uma-verdade review: 2 s after the harm read late on a 1 s window)
+    expect(judge({ owedMs: 3500, offsetMs: 5500, windowMs: [0, 1000] }).gate).toBe('owed')
     expect(judge({ owedMs: 2500 }).status).toBe('late')
     expect(judge({ owedMs: 2000, offsetMs: 6000 }).status).toBe('late')
   })

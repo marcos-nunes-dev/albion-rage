@@ -15,7 +15,7 @@ import { callConfirmsDrop } from './calls'
 import type { Comp, DefenseRole } from './comp'
 import { evaluateAttack, FREEZE_ROLE_ID, tally } from './evaluate/attack'
 import { fmtMs } from './evaluate/common'
-import { ENGAGE_AFTER_MS, evaluateDefense, judgeUseAfter } from './evaluate/defense'
+import { answeredOwnHarm, ENGAGE_AFTER_MS, evaluateDefense, judgeUseAfter } from './evaluate/defense'
 import type { DefenseEvaluation, DefenseResult, PhaseEvaluation } from './evaluate/types'
 import { type Burst, type Engagement, inFront } from './phases'
 import { anyBetween } from './util'
@@ -180,10 +180,26 @@ export function oneCastOneDefense(evaluated: PhaseEvaluation[], label: (spell: s
       // the later engage keeps it when it was on time there and not in the first; on time in both, the engage it answered:
       // the last one that had landed when it was cast
       const t0 = r.castT
-      const keepLater = onTime(r) && (!onTime(first.r) || (landing(d) <= t0 && landing(d) > landing(first.d)))
+      // (the first one's answer to the harm that made it owed past its window stays there: late-use gate 'owed')
+      const keepLater = onTime(r) && (!onTime(first.r) || (!answeredOwnHarm(first.r) && landing(d) <= t0 && landing(d) > landing(first.d)))
       const [loser, keeper, loserD, keeperD] = keepLater ? [first.r, r, first.d, d] : [r, first.r, d, first.d]
       const name = loser.spell ? label(loser.spell) : 'a skill'
       const t = loser.castT as number
+      // pressed after this engage landed, on time for the next one's own harm (a dense brawl: the next engage's period
+      // opens a second after this one's harm, 2026-12-28 review of A-28-5): it was no cooldown here, just used for the
+      // next one, judged there (oneUseOneVerdict's words)
+      if (landing(keeperD) > landing(loserD) && t > landing(loserD)) {
+        Object.assign(loser, {
+          status: 'usedLater',
+          castT: null,
+          offsetMs: null,
+          spell: null,
+          cooldown: null,
+          issues: [`usou ${name} ${fmtMs(t - landing(loserD))} depois, no engage seguinte (julgado lá)`],
+        })
+        if (keepLater) seen.set(key, { r: keeper, d: keeperD })
+        continue
+      }
       Object.assign(loser, {
         status: 'cooldown',
         castT: null,

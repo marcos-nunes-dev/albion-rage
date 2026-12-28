@@ -102,7 +102,8 @@ export function ccSource(gd: GameData, spell: string): string | null {
  *   holder's cast (unseen: its full seconds); leaving it earlier is not seen, so this is the most it can be;
  * - a cleanse on them ends it;
  * - a CC that stops casting (NO_CAST_CC, a channel dragging them) ends at the player's own skill (consumables and
- *   mounting excepted), a press landing with the hit (OWN_CAST_SLACK_MS) proving nothing; a rooted player casts.
+ *   mounting excepted), a press landing with the hit (OWN_CAST_SLACK_MS) proving nothing; a rooted player casts, but
+ *   moves only when the root is over: a root ends at their own movement skill (spellReach dash).
  * `own` / `cleanses`: the target's casts and the cleanses on them when the caller has them (else read from the world).
  * Excusing one of ours reads it (controlOf); crediting our CC on them (metrics ccHolds) too. The drop's chain of CC
  * (attack.ts ccHoldOf) keeps the game's seconds: it excuses the next CC of ours, so it takes the generous reading.
@@ -170,6 +171,16 @@ export function ccEnd(
       : [])
   const next = clean[firstAt(clean, after)]
   if (next && next.t < end) end = next.t
+  // a root ends at the player's own movement skill (a dash, a leap, a blink: the engine refuses it rooted), the same proof
+  // as a cast under a stun (2026-12-28 review of A-28-6: a root read 2,56 s on a player who dashed 0,9 s in)
+  if (kind === 'root') {
+    const moves = (own ?? world?.spellsByPlayer?.get(name) ?? []).filter(
+      (c) => acting(c) && (gd.spellReach((c.spellInfo as { name: string }).name)?.dash ?? 0) > 0,
+    )
+    const moved = moves[firstAt(moves, hit.t + OWN_CAST_SLACK_MS)]
+    if (moved && moved.t < end) end = moved.t
+    return end
+  }
   if (!NO_CAST_CC.has(kind) && !(spell && CHANNEL_HOLD[spell])) return end
   const acts = (own ?? world?.spellsByPlayer?.get(name) ?? []).filter(acting)
   const acted = acts[firstAt(acts, hit.t + OWN_CAST_SLACK_MS)]
@@ -368,20 +379,28 @@ export const FREE_MIN_MS = 1500
 /** A gap this short between two CCs is a chain (the next landed as the last let go): no time to act in it, held. */
 export const CC_CHAIN_GAP_MS = 500
 
-/** freeMs with the chained gaps (under CC_CHAIN_GAP_MS between two CCs) counted as held: the time they had to act. */
+/**
+ * Spans of CC (any order) as the chains they make: one starting under CC_CHAIN_GAP_MS after the last let go joins it (no
+ * time to act in the gap). The one reading of a chain: the time to act (freeToActMs), how long an ally stayed held
+ * (evaluate/defense.ts cleanseHold), when a player held by a chain could act (defense.ts, a personal defensive).
+ */
+export function chainSpans(spans: readonly (readonly [number, number])[]): [number, number][] {
+  const merged: [number, number][] = []
+  for (const [a, b] of [...spans].sort((x, y) => x[0] - y[0])) {
+    const last = merged.at(-1)
+    if (last && a < last[1] + CC_CHAIN_GAP_MS) last[1] = Math.max(last[1], b)
+    else merged.push([a, b])
+  }
+  return merged
+}
+
+/** freeMs with the chained gaps (chainSpans) counted as held: the time they had to act. */
 export function freeToActMs(controls: readonly Control[], from: number, to: number): number {
   if (!(to > from)) return 0
   const spans = controls.map((c) => [Math.max(from, c.t), Math.min(to, c.end)] as [number, number]).filter(([a, b]) => b > a)
-  spans.sort((a, b) => a[0] - b[0])
-  const merged: [number, number][] = []
-  for (const s of spans) {
-    const last = merged.at(-1)
-    if (last && s[0] < last[1] + CC_CHAIN_GAP_MS) last[1] = Math.max(last[1], s[1])
-    else merged.push(s)
-  }
   return Math.max(
     0,
-    merged.reduce((free, [a, b]) => free - (b - a), to - from),
+    chainSpans(spans).reduce((free, [a, b]) => free - (b - a), to - from),
   )
 }
 
@@ -394,7 +413,22 @@ export const couldAct = (controls: readonly Control[], from: number, to: number)
  * 2026-12-26: the late gate of a defense).
  */
 export const couldActIn = (controls: readonly Control[], from: number, to: number): boolean =>
-  to > from && freeToActMs(controls, from, to) >= Math.min(FREE_MIN_MS, to - from)
+  to > from && couldActAcross(controls, [[from, to]])
+
+/**
+ * couldActIn over several stretches together (a cleanser's time while any ally was held: evaluate/common.ts
+ * heldWithAllies): free FREE_MIN_MS of them all, or all of them when they add up to less.
+ */
+export function couldActAcross(controls: readonly Control[], stretches: readonly (readonly [number, number])[]): boolean {
+  let free = 0
+  let total = 0
+  for (const [a, b] of stretches) {
+    if (!(b > a)) continue
+    free += freeToActMs(controls, a, b)
+    total += b - a
+  }
+  return total > 0 && free >= Math.min(FREE_MIN_MS, total)
+}
 
 /** One silence skill's hits on one enemy this close together are one use (the skill and its effect: ARCANEORB2_EFFECT, then its _SILENCE_PLAYERS). */
 const SILENCE_SAME_USE_MS = 1500
