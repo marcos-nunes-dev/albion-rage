@@ -9,7 +9,7 @@ import { type CooldownInfo, cooldownAt, describeCooldown, EDGE_SLACK_MS } from '
 import { positions, trackPositionAt } from '../enemy-attack'
 import { actedBetween, covered, deadAt, deadSpans } from '../presence'
 import { between } from '../util'
-import { type Cast, dropSpells, isOwnDropCast, isPlayerCast, isSkillUse, type Player, type World } from '../world'
+import { type Cast, dropSpells, isOwnDropCast, isSkillUse, type Player, type World } from '../world'
 
 export { EDGE_SLACK_MS }
 
