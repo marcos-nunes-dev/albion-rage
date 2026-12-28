@@ -106,6 +106,9 @@ export function ccSource(gd: GameData, spell: string): string | null {
  * `own` / `cleanses`: the target's casts and the cleanses on them when the caller has them (else read from the world).
  * Excusing one of ours reads it (controlOf); crediting our CC on them (metrics ccHolds) too. The drop's chain of CC
  * (attack.ts ccHoldOf) keeps the game's seconds: it excuses the next CC of ours, so it takes the generous reading.
+ * `sameTick`: a cleanse in the hit's own tick ends it too, the reading of a cleanse owed (evaluate/defense.ts): which of
+ * the two the game applied first is unknown, so a CC owed to the cleanser is never one it may have already removed
+ * (2026-12-28 audit A-28-2: a stun landing with another's cleanse read as held 1 s more). Excusing keeps it off.
  */
 export function ccEnd(
   world: World | null,
@@ -115,8 +118,10 @@ export function ccEnd(
   kind: string,
   own?: readonly Cast[],
   cleanses?: readonly Cast[],
+  sameTick = false,
 ): number {
   let end = hit.t + ms
+  const after = hit.t + (sameTick ? 0 : 1)
   const name = hit.targetEntity?.kind === 'player' ? hit.targetEntity.player.name : null
   const spell = hit.spellInfo?.name
   if (spell) {
@@ -154,7 +159,7 @@ export function ccEnd(
   const clean =
     cleanses ??
     (world
-      ? between(world.casts, hit.t + 1, end).filter(
+      ? between(world.casts, after, end).filter(
           (c) =>
             c.kind === 'hit' &&
             c.targetEntity?.kind === 'player' &&
@@ -163,7 +168,7 @@ export function ccEnd(
             cleansedSomething(c.spellInfo.name),
         )
       : [])
-  const next = clean[firstAt(clean, hit.t + 1)]
+  const next = clean[firstAt(clean, after)]
   if (next && next.t < end) end = next.t
   if (!NO_CAST_CC.has(kind) && !(spell && CHANNEL_HOLD[spell])) return end
   const acts = (own ?? world?.spellsByPlayer?.get(name) ?? []).filter(acting)

@@ -92,6 +92,8 @@ const OWN: Record<string, string> = {
     "position not seen and none of their hits on them: can't tell if they were close",
   'o CC deles não pegou o grupo (2+ presos ao alcance dele): segurar para o próximo estava certo':
     "their CC didn't catch the group (2+ held in their reach): holding it for the next one was right",
+  'o CC deles soltou os aliados em menos de 1,5 s (acabou, ou outro limpou antes): não dava tempo de limpar':
+    'their CC let the allies go in under 1.5 s (it ended, or someone else cleansed first): no time to cleanse',
   'posição não vista e nenhum acerto deles nele na janela: não dá para saber se estava perto':
     "position not seen and none of their hits on them in the window: can't tell if they were close",
   'caiu no engage e não se protegeu': "went down in the engage and didn't protect themselves",
@@ -618,6 +620,11 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [/^usou na call, ([\d.]+m?s) depois do engage$/, 'used it on the call, $1 after the engage'],
   [/^na (\d+)ª investida deles$/, (m) => `on their ${ordinal(m[1] as string)} dive`],
   [/^limpou o CC de ([\d.]+m?s) depois do engage$/, 'cleansed the CC from $1 after the engage'],
+  [/^limpou o CC seguinte deles, de ([\d.]+m?s) depois do engage$/, 'cleansed their next CC, from $1 after the engage'],
+  [
+    /^usou ([\d.]+m?s) depois do estrago perto dele \(\+([\d.]+m?s) do engage\)$/,
+    'used it $1 after the harm near them (+$2 into the engage)',
+  ],
   [/^respondeu ao ataque deles de ([\d.]+m?s) depois do engage$/, 'answered their attack from $1 after the engage'],
   [/^usou assim que voltou da recarga, ([\d.]+m?s) depois do engage$/, 'used it as soon as it came back, $1 after the engage'],
   [/^a skill voltou ([\d.]+m?s) depois do engage$/, 'the skill came back $1 after the engage'],

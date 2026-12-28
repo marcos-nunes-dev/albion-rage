@@ -14,6 +14,17 @@ export interface LateFacts {
   windowMs: readonly [number, number]
   /** A cleanse on time for a newer CC on one of ours near them: when that CC landed. */
   cleansedNewerMs?: number | null
+  /**
+   * The same, for a CC that landed after this engage's own CC was over (past its end and a beat): the next one's, so the
+   * use is neither credited nor late here (2026-12-28 audit A-28-6: a Purification freeing 7 from a silence 9 s in read
+   * "atrasado 9,95 s" for the engage's first stun, which another cleanse had taken).
+   */
+  cleansedNextMs?: number | null
+  /**
+   * A group defensive: when the harm near them made it owed (defense.ts owedAt), when after the window. Used within the
+   * window's length of it, it answered that harm (the time a "não usou" gives it), never late (2026-12-28 audit A-28-5).
+   */
+  owedMs?: number | null
   /** On time for a later push of their dive (2 = the second): the first push's harm anywhere, and near them (null: they were not placed). */
   push?: { n: number; harmAnywhere: boolean; harmNear: boolean | null } | null
   /** Readiness at the window's end (whyAbsent there): anything but notUsed is said as is. */
@@ -32,7 +43,7 @@ export interface LateFacts {
   answeredHarmMs?: number | null
   /**
    * Real harm near them before the use (one of ours down, 3+ under 70%; personal: they; cleanse: their CC took the group,
-   * defense.ts cleanseOwed: 2+ allies held, or the cleanser held 1,5 s with another one).
+   * defense.ts cleanseHold: 2+ allies held 1,5 s or more, or the cleanser held 1,5 s with another one).
    */
   harmNear: boolean
   /** One of ours went down near them before it (lifts the 10 s cap). */
@@ -65,6 +76,8 @@ export function judgeLateUse(f: LateFacts, reaction: (offsetMs: number) => strin
       issues: [`limpou o CC de ${fmtMs(f.cleansedNewerMs)} depois do engage`],
       gate: 'cleanse',
     }
+  if (f.cleanse && f.cleansedNextMs != null)
+    return { ...neutral(`limpou o CC seguinte deles, de ${fmtMs(f.cleansedNextMs)} depois do engage`), gate: 'cleanse-next' }
   if (f.push) {
     const text = `na ${f.push.n}ª investida deles`
     // their first push did no harm anywhere: this one was the one to answer
@@ -96,6 +109,14 @@ export function judgeLateUse(f: LateFacts, reaction: (offsetMs: number) => strin
       offsetMs: f.offsetMs,
       issues: [`usou assim que voltou da recarga, ${fmtMs(back)} depois do engage`],
       gate: 'back',
+    }
+  // owed only after the window (their harm near them came later): on time within the window's length of it
+  if (f.owedMs != null && f.owedMs > to && f.offsetMs - f.owedMs <= to - Math.max(0, from))
+    return {
+      status: 'ok',
+      offsetMs: f.offsetMs - f.owedMs,
+      issues: [`usou ${fmtMs(f.offsetMs - f.owedMs)} depois do estrago perto dele (+${fmtMs(f.owedMs)} do engage)`],
+      gate: 'owed',
     }
   if (f.offsetMs > LATE_CAP_MS && !f.fellNear) return { ...neutral(), gate: 'cap' }
   if (f.synced && !f.cleanse)

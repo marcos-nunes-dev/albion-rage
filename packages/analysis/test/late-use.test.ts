@@ -32,6 +32,22 @@ describe('a late use of a defensive', () => {
     expect(judge({ cleanse: true, cleansedNewerMs: 5000 })).toMatchObject({ status: 'ok', offsetMs: 1000 })
   })
 
+  // 2026-12-28 audit A-28-6: credit shorter than the late call read the best cleanse "atrasado 9,95 s"
+  it("a cleanse on time for a CC after the engage's own: the next CC's, never late here", () => {
+    expect(judge({ cleanse: true, cleansedNextMs: 5000 })).toMatchObject({
+      status: 'usedLater',
+      issues: ['limpou o CC seguinte deles, de 5.00s depois do engage'],
+      gate: 'cleanse-next',
+    })
+  })
+
+  // 2026-12-28 audit A-28-5: owed only when the harm near them came, seconds after the window
+  it('owed only after the window: on time within its length of when it was owed, late past it', () => {
+    expect(judge({ owedMs: 4000 })).toMatchObject({ status: 'ok', offsetMs: 2000, gate: 'owed' })
+    expect(judge({ owedMs: 2500 }).status).toBe('late')
+    expect(judge({ owedMs: 2000, offsetMs: 6000 }).status).toBe('late')
+  })
+
   describe('on time for a later push of their dive', () => {
     it('the first push did no harm anywhere: the push it answered', () => {
       expect(judge({ push: { n: 2, harmAnywhere: false, harmNear: null } })).toMatchObject({

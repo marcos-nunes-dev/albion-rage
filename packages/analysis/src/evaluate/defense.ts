@@ -5,7 +5,18 @@ import type { Vec2 } from '@ang/albion'
 import { type GameData, shapeExtent } from '@ang/game-data'
 import { battleMountAt, mountedThrough } from '../battle-mounts'
 import { type Comp, type DefenseRole, ENGAGE_SPELLS, type Role } from '../comp'
-import { ccEnd, ccOfHit, ccSource, controlOn, couldActIn, FREE_MIN_MS, freezesEnemies, shownAsHit, unableOn } from '../control'
+import {
+  CC_CHAIN_GAP_MS,
+  ccEnd,
+  ccOfHit,
+  ccSource,
+  controlOn,
+  couldActIn,
+  FREE_MIN_MS,
+  freezesEnemies,
+  shownAsHit,
+  unableOn,
+} from '../control'
 import { cooldownAt, onlyBoostsCooldowns } from '../cooldown'
 import { defenseHelp } from '../defense-help'
 import { protectsTeam } from '../defense-scope'
@@ -74,6 +85,8 @@ const CHAIN_SLACK_MS = 200
  * control.ts FREE_MIN_MS (whether a player could act): this one says how hard their CC hit the group, so a cleanse was due.
  */
 const CLEANSE_SELF_MS = 1500
+/** cleanseHold's `short`: the group held, each one freed before FREE_MIN_MS (1,5 s) went by. */
+const CLEANSE_SHORT = 'o CC deles soltou os aliados em menos de 1,5 s (acabou, ou outro limpou antes): não dava tempo de limpar'
 /** Their CC landing this long after their engage ended is still its own (a hit a beat after its last skill). */
 const CLEANSE_AFTER_END_MS = 1000
 /** From when a group defensive was owed, the time it had to be used in (the window's own length, 3 s). */
@@ -157,6 +170,12 @@ export function evaluateDefense(
     burst.start,
     Math.min(burst.end + ENGAGE_AFTER_MS, (nextEnemyStart ?? Number.POSITIVE_INFINITY) - ENGAGE_BEFORE_MS),
   )
+  /**
+   * A group defensive owed by the harm up to `until` has OWED_WINDOW_MS from when it was owed (owedAt), so its use is looked
+   * for up to here: past `until` within that time it is the answer, never "não usou" (2026-12-28 audit A-28-5: a Holy Fall
+   * 0,14 s past `until`, 2,6 s after the harm near them). Never into the next enemy engage's period (its own uses).
+   */
+  const useUntil = Math.max(until, Math.min(until + OWED_WINDOW_MS, (nextEnemyStart ?? Number.POSITIVE_INFINITY) - ENGAGE_BEFORE_MS))
   const attack = enemyAttack(burst, world, gd, until)
   const where = engagePoints(attack, world, burst.start, until)
   const results: DefenseResult[] = []
@@ -233,9 +252,15 @@ export function evaluateDefense(
         (x) =>
           x.t >= from && x.t <= to && x.by != null && !x.by.friendly && x.target.friendly && fx(x.spell.name) && !deadThen(x.target, x.t),
       )
-      .map(shownAsHit)
+      .map((x) => {
+        const hit = shownAsHit(x)
+        shownSure.set(hit, x.sure)
+        return hit
+      })
     return [...hits, ...shown].sort((a, b) => a.t - b.t)
   }
+  /** A CC only shown on them (cleansableCc): the last moment it surely showed (world.ccShown `sure`). */
+  const shownSure = new WeakMap<Cast, number>()
   const enemyOn = (h: { causerEntity?: Cast['casterEntity']; casterEntity?: Cast['casterEntity']; targetEntity: Cast['targetEntity'] }) => {
     const by = h.causerEntity ?? h.casterEntity
     return h.targetEntity?.kind === 'player' && h.targetEntity.player.friendly && by?.kind === 'player' && !by.player.friendly
@@ -331,28 +356,60 @@ export function evaluateDefense(
         return pull != null && t >= a.castT && t <= a.castT + Math.max(1000, pull[1] * 1000 + 1000)
       })
     })
-  /** How long a CC hit really held its target (control.ts ccEnd: cut by a cleanse, their own skill, leaving its area). */
-  const heldMs = (c: Cast): number => {
+  /**
+   * Until when a CC of theirs really held its target, the reading of a cleanse owed (control.ts ccEnd: cut by a cleanse,
+   * one in its own tick too, their own skill, leaving its area); one only shown on them, up to when it surely showed
+   * (uncertainty never asks a cleanse).
+   */
+  const heldUntil = (c: Cast): number => {
     const cc = c.spellInfo ? ccOfHit(gd, c.spellInfo.name) : null
-    return cc ? ccEnd(world, gd, c, cc.ms, cc.kind) - c.t : 0
+    if (!cc) return c.t
+    const end = ccEnd(world, gd, c, cc.ms, cc.kind, undefined, undefined, true)
+    const sure = shownSure.get(c)
+    return sure != null ? Math.min(end, sure) : end
   }
   /**
-   * Their CC took the group, so a cleanse was owed (Marcos, 2026-12-23): 2+ allies held in its reach (`near`), or the
-   * cleanser held CLEANSE_SELF_MS or more with another one held. One player held (the cleanser a moment, or one ally) is
-   * that player's; a CC landing while the cleanser was busy in our drop (inOwnDrop) never asks it. The one rule for "não
-   * usou" and for late (harmBefore). `ccs`: cleansableCc's.
+   * How their CC in `ccs` (cleansableCc's) held the group around the cleanser `who` (`near`: an ally in its reach then),
+   * each one's holds chained (CC_CHAIN_GAP_MS) into the longest stretch held. One rule for "não usou" and for late
+   * (harmBefore), and for when it is owed:
+   * - `owed` (Marcos, 2026-12-23): 2+ allies held FREE_MIN_MS or more, or the cleanser held CLEANSE_SELF_MS or more with
+   *   another one held that long. An ally freed sooner (their CC ended, another cleanse took it) left no time to see it
+   *   and press (2026-12-28 audit A-28-2: a 0,6 s stun another cleanser took off at 0,67 s read "não usou");
+   * - `short`: the group was held (2+, or the cleanser with one), but too briefly for it: no fault, said so.
+   * One player held is that player's; a CC landing while the cleanser was busy in our drop (inOwnDrop) never asks it.
    */
-  const cleanseOwed = (ccs: readonly Cast[], who: string, near: (name: string, t: number) => boolean): boolean => {
-    const others = new Set<string>()
-    let self = false
+  const cleanseHold = (
+    ccs: readonly Cast[],
+    who: string,
+    near: (name: string, t: number) => boolean,
+  ): { owed: boolean; short: boolean } => {
+    const spans = new Map<string, [number, number][]>()
     for (const c of ccs) {
       if (inOwnDrop(who, c.t)) continue
       const name = (c.targetEntity as { player: Player }).player.name
-      if (name === who) self ||= heldMs(c) >= CLEANSE_SELF_MS
-      else if (near(name, c.t)) others.add(name)
+      if (name !== who && !near(name, c.t)) continue
+      const list = spans.get(name) ?? []
+      list.push([c.t, heldUntil(c)])
+      spans.set(name, list)
     }
-    return others.size >= 2 || (self && others.size >= 1)
+    const longest = (list: [number, number][]): number => {
+      let best = 0
+      let cur: [number, number] | null = null
+      for (const [a, b] of [...list].sort((x, y) => x[0] - y[0])) {
+        if (cur && a <= cur[1] + CC_CHAIN_GAP_MS) cur[1] = Math.max(cur[1], b)
+        else cur = [a, b]
+        best = Math.max(best, cur[1] - cur[0])
+      }
+      return best
+    }
+    const others = [...spans].filter(([name]) => name !== who).map(([, list]) => longest(list))
+    const self = spans.get(who)
+    const held = others.filter((ms) => ms >= FREE_MIN_MS).length
+    const owed = held >= 2 || (self != null && longest(self) >= CLEANSE_SELF_MS && held >= 1)
+    return { owed, short: !owed && (others.length >= 2 || (self != null && others.length >= 1)) }
   }
+  const cleanseOwed = (ccs: readonly Cast[], who: string, near: (name: string, t: number) => boolean): boolean =>
+    cleanseHold(ccs, who, near).owed
   /**
    * Why a personal defensive was due in [from, to] (null: it was not), per what it does (albion-expert, 2026-12-21): a
    * personal one is no "under 70%" button. Down (died, knocked down) makes any due. Purity (displacement immunity and a
@@ -617,6 +674,21 @@ export function evaluateDefense(
       /** Where they were seen near the window, and when: the reference an event's distance may lean on (whereAt). */
       const meRef: Ref = me != null && meAt != null ? { at: me, t: meAt } : null
       const blameReach = defenseReach(role, drop.prefixes, gd).meters
+      /**
+       * When a group defensive became owed: from the push of theirs that did the harm near them (firstHarm; the last push
+       * before it), as soon as it reached them (their first hit or CC on them) or did the harm, whichever came first
+       * (`owed`); and when that harm was done (`done`, never before `owed`). Its time runs OWED_WINDOW_MS from `owed` for a
+       * "não usou", and a use within that of `done` answered it (the harm made it owed only then: 2026-12-28 audit A-28-5,
+       * 3 under 70% 2,2 s before the engage's period ended, the Holy Fall 0,2 s after it). Null: no harm near them.
+       */
+      const owedAt = (near: Ref): { owed: number; done: number } | null => {
+        const harmAt = firstHarm(role, p.name, near, blameReach)
+        if (harmAt == null) return null
+        const pushStart = pushes.filter((t) => t > anchor && t <= harmAt).at(-1) ?? anchor + from
+        const reached = firstStruck(p.name, pushStart, harmAt, near, blameReach, movesCaster(drop, gd))
+        const owed = Math.max(anchor + from, pushStart, Math.min(harmAt, reached ?? harmAt))
+        return { owed, done: Math.max(owed, harmAt) }
+      }
       /** Struck by one of their skills inside the window: they were in the engage (placed, in reach). */
       const struckInWindow = between(world.hits, anchor + from, anchor + to + EDGE_SLACK_MS).some(
         (h) => h.change < 0 && enemyOn(h) && h.targetEntity?.kind === 'player' && h.targetEntity.player.name === p.name,
@@ -634,8 +706,11 @@ export function evaluateDefense(
         // the CC it cleansed: the last one on an ally near them when it landed (they move: 2026-12-21, ~40 m), up to
         // the engage's own CC (cleanseUntil): a root seconds after its end opens the next one (2026-12-24 audit A-24-9:
         // "limpou o CC de 12.46s depois do engage", the next engage's root)
+        // ...and a CC after that one (past cleanseUntil, up to `until`, as far as a late use is looked for): the next CC's,
+        // no credit nor blame here (2026-12-28 audit A-28-6: credit shorter than the late call read the best cleanse
+        // "atrasado 9,95 s")
         const newer = role.answersCc
-          ? between(world.casts, anchor + 1, Math.min(t, cleanseUntil))
+          ? between(world.casts, anchor + 1, Math.min(t, until))
               .filter(
                 (h) =>
                   h.kind === 'hit' &&
@@ -668,6 +743,9 @@ export function evaluateDefense(
             onTime(h.t),
         )
         const answered = new Set(ccNear.map((h) => (h.targetEntity as { player: Player }).player.name)).size >= 2 ? ccNear[0] : undefined
+        // a group defensive: when the harm near them (where they were seen, else where their skill struck them) made it owed
+        const groupRef = !personal && !role.answersCc ? nearRefOf(p.name, meRef, blameReach) : null
+        const owedNear = groupRef != null ? (owedAt(groupRef)?.done ?? null) : null
         const harmNearAt = (at: number) =>
           nearMe != null
             ? harmBefore(at, role, p.name, nearMe, blameReach, personal)
@@ -678,7 +756,9 @@ export function evaluateDefense(
           {
             offsetMs,
             windowMs: timing,
-            cleansedNewerMs: newer && onTime(newer.t) ? newer.t - anchor : null,
+            cleansedNewerMs: newer && onTime(newer.t) && newer.t <= cleanseUntil ? newer.t - anchor : null,
+            cleansedNextMs: newer && onTime(newer.t) && newer.t > cleanseUntil ? newer.t - anchor : null,
+            owedMs: owedNear != null ? owedNear - anchor : null,
             push:
               pushAt != null
                 ? {
@@ -879,13 +959,8 @@ export function evaluateDefense(
         // held from when it was owed (the harm near them began): the free time before it, healing, asks nothing
         // (albion-expert, 2026-12-24 audit A-24-8: rooted, then silenced, as the dive reached them, read "não usou")
         if (harmNear && absent.status === 'notUsed' && !cancelled) {
-          const harmAt = firstHarm(role, p.name, near, blameReach)
-          // owed from the push of theirs that did it (the last one before the harm), as soon as it reached them (their
-          // first hit or CC on them) or did the harm near them, whichever came first
-          const pushStart = harmAt == null ? null : (pushes.filter((t) => t > anchor && t <= harmAt).at(-1) ?? anchor + from)
-          const reached =
-            pushStart == null || harmAt == null ? null : firstStruck(p.name, pushStart, harmAt, near, blameReach, movesCaster(drop, gd))
-          const owed = harmAt == null ? null : Math.max(anchor + from, pushStart ?? harmAt, Math.min(harmAt, reached ?? harmAt))
+          const owedBy = owedAt(near)
+          const owed = owedBy?.owed ?? null
           const heldOwed =
             owed == null
               ? null
@@ -893,13 +968,29 @@ export function evaluateDefense(
                   p,
                   drop,
                   owed,
-                  Math.min(until, Math.max(anchor + to, owed + OWED_WINDOW_MS)),
+                  Math.min(useUntil, Math.max(anchor + to, owed + OWED_WINDOW_MS)),
                   'engage',
                   world,
                   gd,
                   anchor + from,
                   owed,
                 )
+          // used past the engage's period, within the time it had from when it was owed (useUntil): that answer, judged as
+          // any later use (late-use.ts: on time for that harm), never "não usou"
+          const answer =
+            owedBy != null && !late
+              ? usesOf(p.name).find(
+                  (c) =>
+                    c.spellInfo != null &&
+                    isDropSpell(c.spellInfo, drop) &&
+                    c.t > until &&
+                    c.t <= Math.min(useUntil, owedBy.done + OWED_WINDOW_MS + EDGE_SLACK_MS),
+                )
+              : undefined
+          if (answer) {
+            results.push(judgeLate(answer.t, answer, answer.spellInfo?.name ?? null, null))
+            continue
+          }
           // owed with under FREE_MIN_MS of the engage left: no time to use it in this one, nothing asked
           if (owed != null && until - owed < FREE_MIN_MS) {
             results.push({
@@ -932,7 +1023,8 @@ export function evaluateDefense(
         // where they stood then), never for health: else holding it was right
         const heldNear = (name: string, t: number) => nearAt(p.name, name, t, blameReach, meRef)
         const cleansable = role.answersCc ? cleansableCc(anchor + from, Math.min(anchor + to + EDGE_SLACK_MS, cleanseUntil)) : []
-        const ccNearMe = !!role.answersCc && cleanseOwed(cleansable, p.name, heldNear)
+        const hold = role.answersCc ? cleanseHold(cleansable, p.name, heldNear) : null
+        const ccNearMe = hold?.owed === true
         // owed, but held themselves while the allies were (the same Orb, the last one freed; stunned then polymorphed):
         // no time to cleanse them, whatever the health (2026-12-24 audit A-24-2/3: their CC was only read in danger)
         const heldTogether =
@@ -944,7 +1036,7 @@ export function evaluateDefense(
                     const name = (c.targetEntity as { player: Player }).player.name
                     return name !== p.name && heldNear(name, c.t)
                   })
-                  .map((c) => [c.t, c.t + heldMs(c)] as const),
+                  .map((c) => [c.t, heldUntil(c)] as const),
                 anchor + from,
                 anchor + to + EDGE_SLACK_MS,
                 world,
@@ -978,10 +1070,12 @@ export function evaluateDefense(
               personal
                 ? 'engage fraco para ele: não caiu, não levou CC nem um burst que pedia a skill; segurar para o próximo estava certo'
                 : role.answersCc
-                  ? cleansable.some((c) => heldNear((c.targetEntity as { player: Player }).player.name, c.t))
-                    ? // one held (an ally, or the cleanser a moment): that player's, no call for the cleanse (Marcos, 2026-12-23)
-                      'o CC deles não pegou o grupo (2+ presos ao alcance dele): segurar para o próximo estava certo'
-                    : 'nenhum CC deles que a limpeza tira em aliado ao alcance dele: segurar para o próximo estava certo'
+                  ? hold?.short
+                    ? CLEANSE_SHORT
+                    : cleansable.some((c) => heldNear((c.targetEntity as { player: Player }).player.name, c.t))
+                      ? // one held (an ally, or the cleanser a moment): that player's, no call for the cleanse (Marcos, 2026-12-23)
+                        'o CC deles não pegou o grupo (2+ presos ao alcance dele): segurar para o próximo estava certo'
+                      : 'nenhum CC deles que a limpeza tira em aliado ao alcance dele: segurar para o próximo estava certo'
                   : danger
                     ? // someone got low, but alone and away from him: that is the victim's position, not a call for a
                       // group defensive (Marcos, 2026-12-21)

@@ -1,6 +1,7 @@
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
 import { computeMetrics, evaluateEngagement, findEngagements, majorActions, oneUseOneVerdict, parseComp, type World } from '../src'
+import { heldWithAllies } from '../src/evaluate/common'
 import { evaluateDefense } from '../src/evaluate/defense'
 
 // Enemy engages seen only partly: casts without the damage (allies far from the recorder), ally
@@ -24,6 +25,7 @@ const SPELLS: Record<number, [string, number, string]> = {
   15: ['ROOT_TEST', 0, ''],
   16: ['ROOT_TEST_MOBS', 0, ''],
   17: ['TIME_FREEZE', 0, ''],
+  18: ['CLEANSE_EFFECT', 0, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -1021,6 +1023,52 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
     expect([r?.status, r?.issues[0]]).toEqual(['controlled', 'estava enraizado por ROOT_TEST de e1 no engage'])
   })
 
+  // 2026-12-28 audit A-28-5: an ally fell beside the healer 2,3 s before the engage's period ended; the Holy Fall 0,14 s
+  // after it read "não usou"
+  it('a group defensive used past the engage, within the time it had from the harm that made it owed: never "não usou"', () => {
+    const run = (after: number | null) => {
+      const d = { ...player('d', true, 6), defenseRoles: [hfRole], seen } as P
+      const build = (own: [P, number, number][]) =>
+        world({ enemies, allies: [a1, a2, d], casts: [...drop(10_000), ...own], hits: [[e1, a2, 10_500, 1]], deaths: [] })
+      const burst = findEngagements(build([]), gd, comp)[0]?.phases.find((p) => p.theirs)?.theirs as { end: number }
+      // the engage's period: its end and ENGAGE_AFTER_MS (6 s)
+      const until = burst.end + 6000
+      const w = build(after == null ? [] : [[d, until + after, 6]])
+      ;(w as unknown as { marks: unknown[] }).marks = [
+        { t: until - 2300, type: 'death', victim: { kind: 'player', player: a1 }, victimName: 'a1', by: null, byName: '' },
+      ]
+      const pos = w.positions as Map<string, { t: number; position: [number, number] }[]>
+      pos.set('d', [
+        { t: 10_000, position: [0, 0] },
+        { t: until - 2300, position: [0, 0] },
+      ])
+      pos.set('a1', [{ t: until - 2300, position: [3, 0] }])
+      const phase = findEngagements(w, gd, comp)[0]?.phases.find((p) => p.theirs)?.theirs as never
+      return evaluateDefense(phase, [a1, a2, d], [a1, a2, d], w, gd, comp, null).results.find((r) => r.player.name === 'd')
+    }
+    expect(run(null)?.status).toBe('notUsed')
+    const used = run(140)
+    expect(used?.status).toBe('ok')
+    expect(used?.issues[0]).toMatch(/^usou 2\.44s depois do estrago perto dele/)
+    // a beat past the time it had from then (3 s): late; well past it, not this engage's use
+    expect(run(1000)?.status).toBe('late')
+    expect(run(2500)?.status).toBe('notUsed')
+  })
+
+  // 2026-12-28 audit A-28-10: silenced 1,6 s before the allies' 0,8 s stun, casting through it, read "silenciado enquanto
+  // os aliados estavam presos"
+  it('held "while the allies were" only by a CC on them while an ally was held', () => {
+    const d = { ...player('d', true, 11), seen } as P
+    const w = world({ enemies, allies: [a1, d], casts: [[d, 2000, 4]] })
+    ;(w as unknown as { casts: unknown[] }).casts = [{ ...stun(e1, d, 1000), spellInfo: spell(14) }]
+    // their silence on the cleanser 1-2 s (its own cast ended it), the ally stunned 3-3,8 s
+    expect(heldWithAllies(d as never, [[3000, 3800]], 0, 6000, w, gd)).toBeNull()
+    // the ally stunned 1,5-2,3 s, inside the silence: held while they were
+    expect(heldWithAllies(d as never, [[1500, 2300]], 0, 6000, w, gd)?.issue).toBe(
+      'estava silenciado por SILENCE_TEST de e1 enquanto os aliados estavam presos',
+    )
+  })
+
   it('a cleanse is owed for their CC on two allies in reach then, far ones say far, never one on a corpse', () => {
     const a3 = allies[2] as P
     const run = (at: [number, number], deadFirst = false) => {
@@ -1096,7 +1144,7 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
      * The cleanser `d` at the origin, a1 5 m and a2 4 m off. `ccs`: their CC on us, ms after their engage's last moment
      * (its end); `acts`: when (same clock) the cleanser cast something else, ending a silence on them.
      */
-    const run = (ccs: Held[], acts: number[] = [], dropAction: number | null = null) => {
+    const run = (ccs: Held[], acts: number[] = [], dropAction: number | null = null, cleansed: [on: 'a1' | 'a2', at: number][] = []) => {
       const d = { ...player('d', true, 11), defenseRoles: [longCleanse], seen } as P
       const build = (own: number[]) =>
         world({
@@ -1111,7 +1159,11 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
       const end = (findEngagements(build([]), gd, comp)[0]?.phases.find((p) => p.theirs)?.theirs?.end ?? 0) as number
       const w = build(acts.map((t) => end + t))
       const on = { d, a1, a2 }
-      ;(w as unknown as { casts: unknown[] }).casts = ccs.map(([s, who, t]) => ({ ...stun(e1, on[who], end + t), spellInfo: spell(s) }))
+      ;(w as unknown as { casts: unknown[] }).casts = [
+        ...ccs.map(([s, who, t]) => ({ ...stun(e1, on[who], end + t), spellInfo: spell(s) })),
+        // another ally's cleanse taking their CC off them (the game's CLEANSE_EFFECT)
+        ...cleansed.map(([who, t]) => ({ ...stun(allies[2] as P, on[who], end + t), spellInfo: spell(18) })),
+      ].sort((x, y) => x.t - y.t)
       const pos = w.positions as Map<string, { t: number; position: [number, number] }[]>
       pos.set('d', [{ t: 10_000, position: [0, 0] }])
       pos.set(
@@ -1283,7 +1335,36 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
       }
       // late for their first CC, on time for one still in the engage: it answered that one
       expect(runLate(800, 3600)).toMatch(/^limpou o CC de /)
-      expect(runLate(2500, 4000)).not.toMatch(/^limpou o CC de /)
+      // the next CC's: neither credited nor late here (2026-12-28 audit A-28-6: "atrasado 9,95 s" for the best cleanse)
+      expect(runLate(2500, 4000)).toMatch(/^limpou o CC seguinte deles, de /)
+    })
+
+    // 2026-12-28 audit A-28-2: a 1 s stun on three, another cleanser took it off 0,67 s in; the second cleanser read "não usou"
+    it('the group freed before FREE_MIN_MS (another cleanse, one in its own tick too): nothing to cleanse, said so', () => {
+      const two: Held[] = [
+        [10, 'a1', -400],
+        [10, 'a2', -400],
+      ]
+      // held their whole 2 s: owed
+      expect(run(two)?.status).toBe('notUsed')
+      // another ally cleansed both 0,6 s in: no time to see it and press
+      const freed = run(two, [], null, [
+        ['a1', 200],
+        ['a2', 200],
+      ])
+      expect([freed?.status, freed?.issues[0]]).toEqual([
+        'calm',
+        'o CC deles soltou os aliados em menos de 1,5 s (acabou, ou outro limpou antes): não dava tempo de limpar',
+      ])
+      // the cleanse in the stun's own tick: it never held them
+      expect(
+        run(two, [], null, [
+          ['a1', -400],
+          ['a2', -400],
+        ])?.status,
+      ).toBe('calm')
+      // one of the two held on: one ally held is that ally's
+      expect(run(two, [], null, [['a1', 200]])?.status).toBe('calm')
     })
 
     it("their CC 1,5 s after their engage ended is not this engage's: no cleanse asked", () => {

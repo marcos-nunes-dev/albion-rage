@@ -395,11 +395,20 @@ export function heldWithAllies(
     else merged.push([s[0], s[1]])
   }
   if (!merged.length) return null
+  // only a CC of theirs on it while an ally was held is one "while the allies were held" (2026-12-28 audit A-28-10: a
+  // silence that ended 1,6 s before the allies' stun read as one): none, its own CC kept it from nothing
+  const overlap = (c: Control) => merged.reduce((n, [a, b]) => n + Math.max(0, Math.min(b, c.end) - Math.max(a, c.t)), 0)
+  const during = controls.filter((c) => overlap(c) > 0)
+  if (!during.length) return null
   let free = 0
-  for (const [a, b] of merged) free += freeToActMs(controls, a, b)
-  if (free >= FREE_MIN_MS) return null
-  const span = (c: Control) => Math.min(to, c.end) - Math.max(from, c.t)
-  const main = controls.reduce((a, b) => (span(b) > span(a) ? b : a))
+  let total = 0
+  for (const [a, b] of merged) {
+    free += freeToActMs(during, a, b)
+    total += b - a
+  }
+  // the time the allies were held is the whole chance when shorter (control.ts couldActIn)
+  if (free >= Math.min(FREE_MIN_MS, total)) return null
+  const main = during.reduce((a, b) => (overlap(b) > overlap(a) ? b : a))
   return { t: main.t, issue: `estava ${heldText(main, gd)} enquanto os aliados estavam presos` }
 }
 
