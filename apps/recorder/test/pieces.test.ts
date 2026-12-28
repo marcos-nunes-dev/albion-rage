@@ -53,7 +53,9 @@ describe('a long map closed in pieces', () => {
     expect(many).toHaveLength(1)
     expect(many[0]?.recorders).toHaveLength(1)
     expect(many[0]?.stats.mergedEvents).toBe(one[0]?.stats.mergedEvents)
-    expect(many[0]?.start).toBe(one[0]?.start)
+    // the stay starts at its first happening (Battle.start skips the state each piece carries): an estimated tick,
+    // which each piece's own clock may put a few ms apart
+    expect(Math.abs((many[0]?.start ?? 0) - (one[0]?.start ?? 0))).toBeLessThanOrEqual(5)
     expect(many[0]?.end).toBe(one[0]?.end)
   })
 

@@ -5,7 +5,7 @@
 
 import type { GameData } from '@ang/game-data'
 import { lowerBound } from './util'
-import { backAfterDeath, type Cast, isBackToHuman, type Player, RESPAWN_CAST, type World } from './world'
+import { backAfterDeath, type Cast, isBackToHuman, isPlayerCast, type Player, type World } from './world'
 
 /** The killing blow's hit arrives just after the death event (~0.1 s): hits up to this long after it count. */
 export const KILLING_BLOW_MS = 1000
@@ -86,9 +86,7 @@ function indexOf(world: World) {
   const { start, end } = world.battle
   // (the respawn's own casts are the game's, no act of theirs: backAfterDeath)
   for (const p of world.players.values())
-    for (const c of world.spellsByPlayer.get(p.name) ?? [])
-      if (c.spellInfo && (c.seq == null || c.seq > 0) && !RESPAWN_CAST.test(c.spellInfo.name) && c.t >= start && c.t <= end)
-        add(actions, p, c.t)
+    for (const c of world.spellsByPlayer.get(p.name) ?? []) if (isPlayerCast(c) && c.t >= start && c.t <= end) add(actions, p, c.t)
   for (const h of world.hits) if (h.causerEntity?.kind === 'player') add(actions, h.causerEntity.player, h.t)
   for (const m of world.marks)
     if (m.type === 'death') add(deaths, m.victim?.kind === 'player' ? m.victim.player : world.players.get(m.victimName), m.t)

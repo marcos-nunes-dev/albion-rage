@@ -62,6 +62,24 @@ export interface BattleRecorder {
   light?: boolean
 }
 
+/**
+ * Events that tell how things stand, not that anything happened: the map and server, who is who and their gear,
+ * a mount, a mob, a party, a clock sample, someone out of sight. The game sends them on joining a map or meeting
+ * someone, and the app's file carries them over at the top of a fight it sends (Battle.start skips them).
+ */
+export const STATE_EVENT_TYPES: ReadonlySet<string> = new Set([
+  'join',
+  'cluster',
+  'gameServer',
+  'timeSync',
+  'party',
+  'character',
+  'equipment',
+  'leave',
+  'mob',
+  'mounted',
+])
+
 /** A light copy of a recording (the app's, or the worker's over its budget): only the types it keeps. */
 export const isLightSegment = (s: RecordingSegment): boolean =>
   s.raw.length === 0 && s.events.length > 0 && s.events.every((e) => LIGHT_EVENT_TYPES.has(e.type))
@@ -73,6 +91,7 @@ export interface Battle {
   events: MergedEvent[]
   /** ts - t for display (median over recorders). */
   clockOffset: number
+  /** The stay's first happening: never a state event (STATE_EVENT_TYPES) sent before it. */
   start: number
   end: number
   /** Recorder-only events (own moves and key presses), by recorder index. */
@@ -323,13 +342,17 @@ function mergeInstance(segments: RecordingSegment[], accountOf: AccountOf): Batt
   events.sort((a, b) => a.t - b.t || a.ts - b.ts)
 
   const known = segments.find((s) => s.meta.server != null && s.meta.cluster != null) ?? (segments[0] as RecordingSegment)
+  // the stay starts at its first happening, never at a state the game sent: a recording sent from the app's local
+  // file opens with the map's state as it stood (who is who, gear, mounts), ticks up to ~10 min before anything
+  // happened (2026-12-28 audit: "Fase 1 aos 10:39" in a 1:30 fight). Only state: the first event, as before.
+  const first = events.find((e) => !STATE_EVENT_TYPES.has(e.type)) ?? events[0]
   return {
     server: known.meta.server,
     cluster: known.meta.cluster,
     recorders,
     events,
     clockOffset: median(segments.map((s) => s.meta.clock.offset as number)),
-    start: events[0]?.t ?? 0,
+    start: first?.t ?? 0,
     end: events.at(-1)?.t ?? 0,
     own,
     stats: { inputEvents, mergedEvents: events.length, corroborated },

@@ -5,7 +5,7 @@
 import { type Span, subtract } from './presence'
 import { between, firstAt } from './util'
 import { BATTLE_MOUNT, type PlayerRole, playerRole } from './weapon-roles'
-import type { BattleMountCast, Cast, Player, World } from './world'
+import { type BattleMountCast, type Cast, isPlayerCast, type Player, type World } from './world'
 
 const rideCache = new WeakMap<World, Map<string, [number, number][]>>()
 
@@ -35,8 +35,8 @@ function rideSpans(world: World, name: string): [number, number][] {
   const skillFrom = new Array<number>(casts.length + 1)
   skillFrom[casts.length] = casts.length
   for (let j = casts.length - 1; j >= 0; j--) {
-    const spell = (casts[j] as Cast).spellInfo?.name
-    skillFrom[j] = spell && !/MOUNT/.test(spell) ? j : (skillFrom[j + 1] as number)
+    const c = casts[j] as Cast
+    skillFrom[j] = isPlayerCast(c) && !/MOUNT/.test(c.spellInfo?.name ?? '') ? j : (skillFrom[j + 1] as number)
   }
   for (let i = 0; i < list.length; i++) {
     const m = list[i] as { t: number; mounted: boolean }
@@ -146,10 +146,9 @@ export function battleMountOf(world: World, name: string): string | null {
   if (byName.has(name)) return byName.get(name) ?? null
   const { start, end } = world.battle
   const work = (world.battleMountCasts?.get(name) ?? []).filter((c) => c.t >= start && c.t <= end)
-  const other = (world.spellsByPlayer.get(name) ?? []).filter((c) => {
-    const spell = c.spellInfo?.name
-    return c.t >= start && c.t <= end && spell != null && !NOT_A_SKILL.test(spell)
-  }).length
+  const other = (world.spellsByPlayer.get(name) ?? []).filter(
+    (c) => c.t >= start && c.t <= end && isPlayerCast(c) && !NOT_A_SKILL.test(c.spellInfo?.name ?? ''),
+  ).length
   const job = work.length >= BATTLE_MOUNT_MIN_WORK && work.length >= other ? mountOf(work) : null
   byName.set(name, job)
   return job

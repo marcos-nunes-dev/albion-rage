@@ -32,6 +32,8 @@ const events: AlbionEvent[] = [
   char(1, 'Player1', 'Guild1', [10, 10, 11]),
   char(2, 'Player2', 'Guild1', [10]),
   char(9, 'Foe1', 'Guild2', [10]),
+  // the recorder seen moving from the segment's start: the stay starts there (Battle.start skips the state events)
+  { ...at(10), type: 'presence', objectId: 1 } as AlbionEvent,
 ]
 events.push(cast(25_000, 1, 11, 1), cast(50_000, 1, 11, 2), health(50_300, 1, 2, 400, 11))
 for (let t = 46_000; t <= 52_000; t += 500) events.push(health(t, 9, 2, -60, 10))

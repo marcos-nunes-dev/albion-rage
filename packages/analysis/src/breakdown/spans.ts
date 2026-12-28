@@ -2,7 +2,7 @@
 // was in the fight ("em combate"), over each player's own hits and casts indexed once per world.
 
 import { deadSpans, intersect, merge, type Span, sightSpans, subtract } from '../presence'
-import type { Cast, Entity, Hit, Player, World } from '../world'
+import { type Cast, type Entity, type Hit, isPlayerCast, type Player, type World } from '../world'
 
 /** Fighting: a second with at least this many hits between the two sides (one stray hit is a poke). */
 export const FIGHT_HITS = 3
@@ -23,7 +23,9 @@ export function fightWindows(world: World): Span[] {
     const a = asPlayer(h.causerEntity)
     const b = asPlayer(h.targetEntity)
     if (!a || !b || a.friendly === b.friendly) continue
-    const s = Math.floor((h.t - start) / 1000)
+    // whole seconds of the server clock, never counted from the stay's start: the same fight has the same windows
+    // however early its recording began (2026-12-28 audit: a start 41 s earlier moved a window's edge 3 s)
+    const s = Math.floor(h.t / 1000)
     hits.set(s, (hits.get(s) ?? 0) + 1)
   }
   const sorted = [...hits]
@@ -32,7 +34,7 @@ export function fightWindows(world: World): Span[] {
     .sort((x, y) => x - y)
   const windows: { from: number; to: number; n: number }[] = []
   for (const s of sorted) {
-    const t = start + s * 1000
+    const t = s * 1000
     const last = windows[windows.length - 1]
     if (last && t - last.to <= FIGHT_GAP_MS) {
       last.to = t + 1000
@@ -55,17 +57,18 @@ export function pressureSpans(world: World, fight: Span[]): Span[] {
     if (h.change >= 0) continue
     const target = asPlayer(h.targetEntity)
     if (!target?.friendly) continue
-    const s = Math.floor((h.t - start) / 1000)
+    // whole seconds of the server clock, as fightWindows
+    const s = Math.floor(h.t / 1000)
     taken.set(s, (taken.get(s) ?? 0) - h.change)
   }
   const seconds: { s: number; v: number }[] = []
   for (const [a, b] of fight)
-    for (let s = Math.floor((a - start) / 1000); s < Math.ceil((b - start) / 1000); s++)
+    for (let s = Math.floor(a / 1000); s < Math.ceil(b / 1000); s++)
       seconds.push({ s, v: (taken.get(s) ?? 0) + (taken.get(s - 1) ?? 0) + (taken.get(s - 2) ?? 0) })
   if (!seconds.length) return []
   const values = seconds.map((x) => x.v).sort((x, y) => x - y)
   const median = values[Math.floor(values.length / 2)] ?? 0
-  return merge(seconds.filter((x) => x.v > 0 && x.v >= median).map((x): Span => [start + x.s * 1000, start + (x.s + 1) * 1000]))
+  return merge(seconds.filter((x) => x.v > 0 && x.v >= median).map((x): Span => [x.s * 1000, (x.s + 1) * 1000]))
 }
 
 /**
@@ -117,7 +120,7 @@ export function inFightOf(
 ): { actions: number[]; dead: Span[]; alive: Span[]; visible: Span[]; near: Span[]; active: Span[] } {
   const { start, end } = world.battle
   const actions: number[] = (world.spellsByPlayer.get(p.name) ?? [])
-    .filter((c) => c.spellInfo && (c.seq == null || c.seq > 0) && c.t >= start && c.t <= end)
+    .filter((c) => isPlayerCast(c) && c.t >= start && c.t <= end)
     .map((c) => c.t)
   const involved: number[] = [...actions]
   for (const h of indexOf(world).hits.get(p) ?? []) {

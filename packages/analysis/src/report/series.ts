@@ -5,7 +5,7 @@ import type { GameData } from '@ang/game-data'
 import { isCleanse, isPurge, ownUses, purgeOfOurFight } from '../cleanse'
 import { computeMetricSeries, type PlayerMetrics } from '../metrics'
 import { sendsWhole } from '../presence'
-import { fallOfOurFight, markPlayers, type World } from '../world'
+import { fallOfOurFight, isPlayerCast, markPlayers, type World } from '../world'
 
 import type { BattleSeries, BattleSummary, SideStats } from './types'
 
@@ -42,7 +42,7 @@ export function sidesOf(world: World, metrics: Map<string, PlayerMetrics>): { ou
   for (const c of world.casts) {
     if (!uses.has(c)) continue
     // one use per cast, as the players' numbers and the Brawl tab count them (a cast's seq 0 repeats it)
-    if (c.kind !== 'spell' || c.casterEntity?.kind !== 'player' || !c.spellInfo || (c.seq != null && c.seq <= 0)) continue
+    if (c.casterEntity?.kind !== 'player' || !isPlayerCast(c) || !c.spellInfo) continue
     const side = c.casterEntity.player.friendly ? ours : theirs
     const name = c.spellInfo.name
     // one skill can do both (Purifying Smoke cleanses allies and purges enemies)
@@ -82,7 +82,7 @@ export function seriesOf(world: World, gd: GameData, sliceMs: number): BattleSer
   const ourFight = purgeOfOurFight(world)
   for (const c of world.casts) {
     if (!uses.has(c)) continue
-    if (c.kind !== 'spell' || c.casterEntity?.kind !== 'player' || !c.spellInfo || (c.seq != null && c.seq <= 0)) continue
+    if (c.casterEntity?.kind !== 'player' || !isPlayerCast(c) || !c.spellInfo) continue
     const name = c.spellInfo.name
     const purge = isPurge(name) && ourFight(c)
     const cleanse = isCleanse(name)

@@ -49,7 +49,7 @@ import {
 } from './presence'
 import { type FeatEvent, featEvents, type PlayerFeats, playerFeats } from './side-feats'
 import { consumableUse, effectiveHeal, isHealthPotion, LOW_HP } from './util'
-import { dropSpells, isDropSpell, type Player, type World } from './world'
+import { dropSpells, isDropSpell, isPlayerCast, type Player, type World } from './world'
 
 export {
   AWAY_NOTE_S,
@@ -206,7 +206,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const span = (s: Span): Span => [sec(s[0]), sec(s[1])]
   // every cast up to the battle's end (cooldowns look back), and those of the battle itself: a fight cut from a
   // longer map stay (sliceWorld) keeps the earlier casts for the recharge only
-  const allCasts = (world.spellsByPlayer.get(p.name) ?? []).filter((c) => c.spellInfo && (c.seq == null || c.seq > 0))
+  const allCasts = (world.spellsByPlayer.get(p.name) ?? []).filter(isPlayerCast)
   const casts = allCasts.filter((c) => c.t >= start && c.t <= end)
 
   // ---- when the player could act: alive, in sight, during the fight, near their own action (inFight)

@@ -49,6 +49,8 @@ const cast = (tick: number, caster: number, spell: number, seq: number, kind = '
   ({ ...at(tick), type: 'cast', kind, caster, spell, seq, target: null, targetObject }) as AlbionEvent
 
 function world(events: AlbionEvent[], data: GameData = gd): World {
+  // the recorder seen moving from the segment's start: the stay starts there (Battle.start skips the state events)
+  events = [{ ...at(10), type: 'presence', objectId: 1 } as AlbionEvent, ...events]
   events.sort((a, b) => (a as { tick: number }).tick - (b as { tick: number }).tick)
   const segment: RecordingSegment = {
     meta: {

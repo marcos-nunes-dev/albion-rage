@@ -1346,6 +1346,16 @@ export const BACK_AFTER_DEATH_MS = 5000
 export const RESPAWN_CAST = /^(HIDEOUT|SPAWN_)/
 
 /**
+ * A cast the player made: a skill pressed, not a cast's repeat (seq 0) nor one the game casts for them (RESPAWN_CAST:
+ * the spawn buffs also land 1 ms after mounting at a respawn point). The one test for "they used a skill" (acted,
+ * got off the mount, came back, was free of a CC): 2026-12-28 audit, SPAWN_SPEED 1 ms after mounting ended a ride
+ * 45 s early ("25 s longe da ação, a pé" for a player still riding in).
+ */
+export function isPlayerCast(c: Cast): boolean {
+  return c.kind === 'spell' && c.spellInfo != null && (c.seq == null || c.seq > 0) && !RESPAWN_CAST.test(c.spellInfo.name)
+}
+
+/**
  * When a player who died at `deathT` was back in the fight: their character seen again (respawned, or into a
  * recorder's view with a new object) or a skill of theirs (not the respawn's own casts, nor a cast's repeat:
  * seq 0). Null: never seen back.
@@ -1357,7 +1367,7 @@ export function backAfterDeath(world: World, p: Player, deathT: number): number 
   let cast: number | null = null
   for (let i = firstAt(casts, deathT + BACK_AFTER_DEATH_MS); i < casts.length; i++) {
     const c = casts[i] as Cast
-    if (c.seq === 0 || RESPAWN_CAST.test(c.spellInfo?.name ?? '')) continue
+    if (!isPlayerCast(c)) continue
     cast = c.t
     break
   }

@@ -9,7 +9,7 @@ import type { GameData } from '@ang/game-data'
 import { cleansedSomething } from './cleanse'
 import { deadSpans } from './presence'
 import { between, firstAt, inFamily } from './util'
-import type { Cast, CcShown, Player, World } from './world'
+import { type Cast, type CcShown, isPlayerCast, type Player, type World } from './world'
 
 /** Skills that make the enemies they hold invulnerable (root spell names): the Great Arcane's Time Freeze. */
 export const FREEZES_ENEMIES = ['TIME_FREEZE']
@@ -178,7 +178,7 @@ export function ccEnd(
 }
 
 /** A cast that proves its caster free of a stun or silence: a skill of theirs (consumables and mounting excepted). */
-const acting = (c: Cast) => c.kind === 'spell' && c.seq !== 0 && c.spellInfo != null && !CASTABLE_UNDER_CC.test(c.spellInfo.name)
+const acting = (c: Cast) => isPlayerCast(c) && !CASTABLE_UNDER_CC.test(c.spellInfo?.name ?? '')
 
 /**
  * A channel that keeps dragging its targets, whose CC the game data lists as 0 s (its pull is pulse by pulse): held
@@ -323,7 +323,8 @@ export function unableOn(world: World, p: Player, from: number, to: number, gd: 
   const out = controlOn(world, p, from, to, gd, movement)
   for (const [t, end] of deadSpans(world, real))
     if (t <= to && end >= from) out.push({ t, end, spell: '', kind: 'death', by: killerOf(world, real, t) })
-  const casts = world.spellsByPlayer.get(p.name) ?? []
+  // up again at their first skill (not a cast's repeat nor the game's respawn casts: isPlayerCast)
+  const casts = (world.spellsByPlayer.get(p.name) ?? []).filter(isPlayerCast)
   const deaths = deadSpans(world, real)
   for (const m of world.marks) {
     if (m.t > to) break

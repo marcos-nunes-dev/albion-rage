@@ -56,6 +56,8 @@ const cast = (tick: number, caster: number, spell: number, seq: number) =>
 const effects = (tick: number, objectId: number, spells: number[]) => ({ ...at(tick), type: 'effects', objectId, spells }) as AlbionEvent
 
 function world(events: AlbionEvent[]) {
+  // the recorder seen moving from the segment's start: the stay starts there (Battle.start skips the state events)
+  events = [{ ...at(10), type: 'presence', objectId: 1 } as AlbionEvent, ...events]
   events.sort((a, b) => (a as { tick: number }).tick - (b as { tick: number }).tick)
   const segment: RecordingSegment = {
     meta: {

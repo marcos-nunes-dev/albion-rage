@@ -19,7 +19,7 @@ import { actedBetween, deadAt } from './presence'
 import { type FeatEvent, featEvents } from './side-feats'
 import { effectiveHeal, formOwner, inFamily, LOW_HP, minOf, namedAfter } from './util'
 import { BATTLE_MOUNT, type PlayerRole, weaponRole } from './weapon-roles'
-import { acrossSides, type Cast, dropSpells, type Player, positionAt, type World } from './world'
+import { acrossSides, type Cast, dropSpells, isPlayerCast, type Player, positionAt, type World } from './world'
 
 export type FightStyle = 'count' | 'brawl' | 'mixed'
 /** How a group played, read or marked: on a count, or brawling. */
@@ -1167,7 +1167,7 @@ export function fightStyles(
           ccCells(byFoeCells, slice(c.t), foeOf(caster.name), kindOf(kind), sec)
         }
       }
-    } else if (c.kind === 'spell' && (c.seq == null || c.seq > 0)) {
+    } else if (isPlayerCast(c)) {
       const side = caster.friendly ? 0 : 1
       const who = caster.friendly ? allyOf(caster.name) : foeOf(caster.name)
       const name = c.spellInfo.name

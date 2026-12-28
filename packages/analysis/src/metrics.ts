@@ -6,7 +6,7 @@ import { mountSpans } from './battle-mounts'
 import { ccEnd, ccOfHit, shownAsHit } from './control'
 import { type Span, seenTime, shareOf } from './presence'
 import { consumableUse, effectiveHeal, loadoutRoot, maxOf } from './util'
-import { acrossSides, type Cast, type Entity, type Player, type World } from './world'
+import { acrossSides, type Cast, type Entity, isPlayerCast, type Player, type World } from './world'
 
 /** A KilledPlayer and a Died this close apart about the same victim are one kill. */
 const KILL_MATCH_MS = 3000
@@ -170,7 +170,7 @@ function accumulate(world: World, gd: GameData, slot: (t: number) => number): Ma
     at = slot(c.t)
     const caster = asPlayer(c.casterEntity)
     if (!caster || !c.spellInfo) continue
-    if (c.kind === 'spell' && (c.seq == null || c.seq > 0)) {
+    if (isPlayerCast(c)) {
       const m = get(caster)
       m.spells[c.spellInfo.name] = (m.spells[c.spellInfo.name] ?? 0) + 1
       const use = consumableUse(c.spellInfo.name)

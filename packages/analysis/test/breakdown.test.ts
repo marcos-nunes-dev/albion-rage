@@ -62,8 +62,8 @@ describe('a player over the fight', () => {
 
   it('finds when the sides were fighting', () => {
     const [win] = fightWindows(w)
-    expect(win?.[0]).toBeLessThanOrEqual(w.battle.start + 10_000)
-    expect(win?.[1]).toBeGreaterThanOrEqual(w.battle.start + 55_000)
+    expect(win?.[0]).toBeLessThanOrEqual(10_000)
+    expect(win?.[1]).toBeGreaterThanOrEqual(55_000)
   })
 
   it('breaks down only our players, with the time a skill sat ready and unused', () => {

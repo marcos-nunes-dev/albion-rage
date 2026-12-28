@@ -58,6 +58,8 @@ const health = (tick: number, causer: number, target: number, change: number, ne
 const hp = (objectId: number) => ({ ...at(20), type: 'hitPoints', objectId, current: 1000, max: 1000 }) as AlbionEvent
 
 function world(events: AlbionEvent[], guilds = ['OURS']): World {
+  // the recorder seen moving from the segment's start: the stay starts there (Battle.start skips the state events)
+  events = [{ ...at(10), type: 'presence', objectId: 1 } as AlbionEvent, ...events]
   events.sort((a, b) => (a as { tick: number }).tick - (b as { tick: number }).tick)
   const segment: RecordingSegment = {
     meta: {
