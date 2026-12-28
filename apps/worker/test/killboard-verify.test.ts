@@ -425,6 +425,10 @@ describe("the default side's guilds on the killboard", () => {
     },
   }
   it("count only their players' deaths and kills", () => {
-    expect(tallyGuilds([official], ['Guild1'])).toEqual([{ guild: 'Guild1', deaths: 5, kills: 1 }])
+    expect(tallyGuilds([official], ['Guild1'], { start: at(2), end: at(4) })).toEqual([{ guild: 'Guild1', deaths: 5, kills: 1 }])
+  })
+  it('only in the official battles that overlap the fight: an earlier fight of ours on the map is not missed here', () => {
+    const earlier: OfficialBattle = { ...official, id: 2, startTime: at(-30), endTime: at(-20) }
+    expect(tallyGuilds([earlier, official], ['Guild1'], { start: at(2), end: at(4) })).toEqual([{ guild: 'Guild1', deaths: 5, kills: 1 }])
   })
 })

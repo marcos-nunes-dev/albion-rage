@@ -121,10 +121,19 @@ export interface GuildTally {
   kills: number
 }
 
-/** The guilds' deaths and kills in the official battles, from the battles' own players. */
-export function tallyGuilds(battles: readonly OfficialBattle[], guilds: readonly string[]): GuildTally[] {
+/**
+ * The guilds' deaths and kills in the official battles that overlap the fight (overlapsFight), from the battles' own
+ * players: an earlier fight of ours on the same map, its own official battle, never counts as missed here.
+ */
+export function tallyGuilds(
+  battles: readonly OfficialBattle[],
+  guilds: readonly string[],
+  fight: Pick<RecordedFight, 'start' | 'end'>,
+  clock: DeathClock = UNKNOWN_CLOCK,
+): GuildTally[] {
+  const during = battles.filter((b) => overlapsFight(fight, b, clock))
   return guilds.map((guild) => {
-    const players = battles.flatMap((b) => Object.values(b.players)).filter((p) => same(guild, p.guildName))
+    const players = during.flatMap((b) => Object.values(b.players)).filter((p) => same(guild, p.guildName))
     return {
       guild,
       deaths: players.reduce((n, p) => n + (p.deaths ?? 0), 0),
@@ -529,7 +538,7 @@ async function check(fight: RecordedFight, guildCache?: GuildBattlesCache): Prom
       // a sign for the audit, not a gate: a recorder who fought without a kill, death or assist is not among
       // the official battle's players (2026-12-16: 1 of 15 real fights)
       recorderIn: recorders.size ? [...recorders].some((r) => theirNames.has(r)) : undefined,
-      ...(fight.ours?.length ? { ours: tallyGuilds(battles, fight.ours) } : {}),
+      ...(fight.ours?.length ? { ours: tallyGuilds(battles, fight.ours, fight, clock) } : {}),
     }
     // deaths found but no official battle (yet), or too few of them: checked again later
     const verdict = judge({
@@ -556,14 +565,23 @@ async function check(fight: RecordedFight, guildCache?: GuildBattlesCache): Prom
  * dead merely being there (2026-12-20: a wipe at 01:36 matched the 01:31 battle, where the same people
  * fought and some of them died, but not these deaths).
  */
+/** The official battle's span meets the fight's (the recorders' clock, CLOCK_SLACK_MS each side). */
+export function overlapsFight(
+  fight: Pick<RecordedFight, 'start' | 'end'>,
+  b: Pick<OfficialBattle, 'startTime' | 'endTime'>,
+  clock: DeathClock = UNKNOWN_CLOCK,
+): boolean {
+  const from = Date.parse(fight.start) + clock.shift - CLOCK_SLACK_MS
+  const to = Date.parse(fight.end) + clock.shift + CLOCK_SLACK_MS
+  return parseTime(b.endTime) >= from && parseTime(b.startTime) <= to
+}
+
 export function sameFight(
   fight: Pick<RecordedFight, 'start' | 'end' | 'names' | 'deaths'>,
   b: OfficialBattle,
   clock: DeathClock = UNKNOWN_CLOCK,
 ): boolean {
-  const from = Date.parse(fight.start) + clock.shift - CLOCK_SLACK_MS
-  const to = Date.parse(fight.end) + clock.shift + CLOCK_SLACK_MS
-  if (parseTime(b.endTime) < from || parseTime(b.startTime) > to) return false
+  if (!overlapsFight(fight, b, clock)) return false
   const players = new Set(Object.values(b.players).map((p) => p.name.toLowerCase()))
   const shared = [...players].filter((n) => fight.names.has(n)).length
   if (shared < MIN_SHARED_PLAYERS || shared < players.size * MIN_SHARED_SHARE) return false

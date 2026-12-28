@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { bigFightAfter, fmtDuration, fmtNumber, lastListedAt, oursMissing, searchTerm, startedLate } from '../src/lib/battles'
+import { bigFightAfter, fmtDuration, fmtNumber, lastListedAt, leftOut, oursMissing, searchTerm, startedLate } from '../src/lib/battles'
 import { originFrom } from '../src/lib/origin'
 import { safeBack, withParam } from '../src/lib/paths'
 
@@ -84,7 +84,6 @@ describe('a bigger fight on the killboard as the recording ended', () => {
   })
 })
 
-// 2026-12-22 audit: 26 recorded × 113 on the killboard, the official battle 13 min older than the recording
 describe("what the recording missed is the default side's, not the official battle's total", () => {
   // 2026-12-28 audit: 25 kills on the killboard, 20 of them other guilds' fight on the same map
   const recorded = [
@@ -109,6 +108,36 @@ describe("what the recording missed is the default side's, not the official batt
   })
 })
 
+describe('the notices of a part left out read our side, never the official total', () => {
+  const startAt = '2026-12-14T22:40:00Z'
+  const endAt = '2026-12-14T22:46:26Z'
+  // another guilds' fight of 62 kills began as ours ended, and the hour's official battle began 10 min before ours
+  const battles = [
+    { start: '2026-12-14T22:30:00Z', kills: 30, players: 60 },
+    { start: '2026-12-14T22:46:25Z', kills: 62, players: 147 },
+  ]
+  const summary = {
+    kills: 4,
+    recorderDied: undefined,
+    recorderLeftAt: '2026-12-14T22:45:00Z',
+    guilds: [{ name: 'Guild1', alliance: '', players: 20, kills: 0, deaths: 4 }],
+  }
+  it('nothing of ours missing: no notice at all', () => {
+    const out = leftOut({ battles, ours: [{ guild: 'Guild1', deaths: 4, kills: 0 }] }, summary, startAt, endAt, 92)
+    expect(out).toEqual({ ours: null, recorderDied: false, after: null, lateStart: null, left: null })
+  })
+  it('ours missing: the notices come', () => {
+    const out = leftOut({ battles, ours: [{ guild: 'Guild1', deaths: 6, kills: 0 }] }, summary, startAt, endAt, 92)
+    expect(out.after).toEqual({ kills: 62, players: 147 })
+    expect(out.lateStart).toEqual({ minutes: 10 })
+    expect(out.left).toEqual({ seconds: 300 })
+  })
+  it('checks before it keep the total', () => {
+    expect(leftOut({ battles }, summary, startAt, endAt, 92).after).toEqual({ kills: 62, players: 147 })
+  })
+})
+
+// 2026-12-22 audit: 26 recorded × 113 on the killboard, the official battle 13 min older than the recording
 describe('startedLate', () => {
   const start = '2026-12-22T02:21:55.209Z'
   const official = [{ start: '2026-12-22T02:08:40.240Z', kills: 113, players: 240 }]

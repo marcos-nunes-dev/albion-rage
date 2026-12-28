@@ -91,6 +91,34 @@ export function oursMissing(tally: unknown, recorded: readonly GuildLine[]): Our
   return out.kbDeaths > out.deaths || out.kbKills > out.kills ? out : null
 }
 
+/**
+ * The notices of a part of the fight left out of the recording (recorder died, left, a bigger fight after, started
+ * late). Each needs the killboard to have more than the recording, of our side when the worker told it (oursMissing),
+ * else of any kill (checks before it): other guilds' fights on the same map are no part of ours (2026-12-28 audit).
+ */
+export function leftOut(
+  v: { battles?: unknown; ours?: unknown },
+  summary: Pick<BattleRow['summary'], 'kills' | 'recorderDied' | 'recorderLeftAt' | 'guilds'>,
+  startAt: string,
+  endAt: string,
+  officialKills: number,
+): Pick<BattleCheck, 'ours' | 'recorderDied' | 'after' | 'lateStart' | 'left'> {
+  const { kills, recorderDied, recorderLeftAt, guilds } = summary
+  const ours = oursMissing(v.ours, guilds)
+  const more = ours === undefined ? officialKills > kills : ours !== null
+  const out: ReturnType<typeof leftOut> = { ours: ours ?? null, recorderDied: false, after: null, lateStart: null, left: null }
+  if (!more) return out
+  if (recorderDied) out.recorderDied = true
+  else out.after = bigFightAfter(v.battles, endAt, kills)
+  out.lateStart = startedLate(v.battles, startAt, kills)
+  // the recording rode away while the fight went on: from when, in the fight's clock
+  if (recorderLeftAt && !out.recorderDied) {
+    const seconds = Math.round((Date.parse(recorderLeftAt) - Date.parse(startAt)) / 1000)
+    if (seconds > 0) out.left = { seconds }
+  }
+  return out
+}
+
 /** An official battle starting from this long before the recording's end to AFTER_END_LATEST_MS after it began as it ended. */
 const AFTER_END_MS = 30_000
 const AFTER_END_LATEST_MS = 120_000
@@ -318,22 +346,8 @@ export const battle = cache(async function battle(id: string): Promise<{
     left: null,
     laterUnconfirmed: false,
   }
-  if (b.verified_at) {
-    const { kills, recorderDied, recorderLeftAt, guilds } = summaryOf(b.summary)
-    // the killboard has more than the recording: of our side when the worker told it, else any kill (older checks)
-    const ours = oursMissing(v.ours, guilds)
-    const more = ours === undefined ? check.kills > kills : ours !== null
-    check.ours = ours ?? null
-    if (recorderDied) check.recorderDied = more
-    else check.after = bigFightAfter(v.battles, b.end_at, kills)
-    check.lateStart = startedLate(v.battles, b.start_at, kills)
-    check.laterUnconfirmed = v.recheck?.unconfirmed === true
-    // the recording rode away while the fight went on (and the killboard has more): from when, in the fight's clock
-    if (recorderLeftAt && more && !check.recorderDied) {
-      const seconds = Math.round((Date.parse(recorderLeftAt) - Date.parse(b.start_at)) / 1000)
-      if (seconds > 0) check.left = { seconds }
-    }
-  }
+  if (b.verified_at) Object.assign(check, leftOut(v, summaryOf(b.summary), b.start_at, b.end_at, check.kills))
+  check.laterUnconfirmed = !!b.verified_at && v.recheck?.unconfirmed === true
   return {
     battle: {
       id: b.id,
