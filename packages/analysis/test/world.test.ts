@@ -19,6 +19,7 @@ import {
   mountSpans,
   type Player,
   parseComp,
+  slotHeldElsewhere,
 } from '../src'
 
 const gd = createGameData({
@@ -375,6 +376,47 @@ describe('a skill swapped out of the bar', () => {
     // the jobs shown: the cleanse was one while it was in the bar
     expect(defenseRolesHeld(p, 0, 50_000, cleanseComp, g).map((r) => r.id)).toEqual(['cleanse_arcane'])
     expect(defenseRolesHeld(p, 25_000, 50_000, cleanseComp, g).map((r) => r.id)).toEqual([])
+  })
+
+  // 2026-12-28 review: the game never sends a recorder its own loadout; its first press per key set it for good, so a
+  // recorder who pressed W as the cleanse and later as the Mimic stayed a cleanser for the whole fight
+  it("a recorder's key pressed as another skill: its loadout changes from that press", () => {
+    const join = {
+      ...at(50),
+      type: 'join',
+      objectId: 1,
+      guid: null,
+      name: 'Rec',
+      guild: 'OURS',
+      alliance: '',
+      cluster: '0309',
+      position: null,
+    }
+    const rec = { ...at(100), type: 'equipment', objectId: 1, equipment: [1], loadout: null }
+    const press = (tick: number, slot: number, spell: number) => ({
+      ...at(tick),
+      type: 'selfCast',
+      slot,
+      spell,
+      aim: null,
+      targetObject: null,
+    })
+    const w = buildWorld(battle([join, rec, press(5000, 1, 32), press(20_000, 1, 30)] as AlbionEvent[]), g, cleanseComp)
+    const p = w.players.get('Rec') as Player
+    expect(armedAt(p, 10_000, cleanseComp, g).defenseRoles.map((r) => r.id)).toEqual(['cleanse_arcane'])
+    expect(armedAt(p, 30_000, cleanseComp, g).defenseRoles.map((r) => r.id)).toEqual([])
+    expect(p.defenseRoles.map((r) => r.id)).toEqual([])
+  })
+
+  it('an own cast outside a loadout the game did not renew: the slot holds it from then', () => {
+    // Player1's snapshot keeps the cleanse in W; Player2's loadout shows the Mimic is a W skill
+    const other = { ...me, objectId: 3, name: 'Player2', loadout: kit(30) }
+    const w = buildWorld(battle([me, other, cast(5000, 32), cast(20_000, 30)] as AlbionEvent[]), g, cleanseComp)
+    const p = w.players.get('Player1') as Player
+    expect(armedAt(p, 10_000, cleanseComp, g).defenseRoles.map((r) => r.id)).toEqual(['cleanse_arcane'])
+    expect(armedAt(p, 30_000, cleanseComp, g).defenseRoles.map((r) => r.id)).toEqual([])
+    // the slot's cleanse is no skill of theirs from the Mimic on (the player page's "ready" reads this)
+    expect(slotHeldElsewhere(p, 1, 32, 0, 50_000, g)).toEqual([[20_000, 50_000]])
   })
 })
 

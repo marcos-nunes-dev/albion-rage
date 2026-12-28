@@ -1272,7 +1272,14 @@ export function evaluateDefense(
     survival: lived,
     survivalUntil,
     help: defenseHelp(burst, world, gd, until, deaths, victims),
-    stoppers: engageStoppers(burst, attack, present, world, gd, coverage),
+    stoppers: engageStoppers(
+      burst,
+      attack,
+      present.map((q) => armedAt(q, burst.start, comp, gd)),
+      world,
+      gd,
+      coverage,
+    ),
     attack,
   }
 }

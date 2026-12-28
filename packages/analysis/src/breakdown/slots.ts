@@ -7,7 +7,7 @@ import { FREE_MIN_MS } from '../control'
 import { EDGE_SLACK_MS, READY_SLACK_MS, readyBounds, stageRecast, stageRoot } from '../cooldown'
 import { merge, type Span } from '../presence'
 import { anyBetween, formOwner, inFamily } from '../util'
-import { type Cast, isPlayerCast, type Player, type World } from '../world'
+import { type Cast, isPlayerCast, type Player, slotHeldElsewhere, type World } from '../world'
 import { inside } from './spans'
 import type { SlotBreakdown } from './types'
 
@@ -171,13 +171,16 @@ export function slotsOf(p: Player, world: World, gd: GameData, { casts, allCasts
     const recastMs = stageRecast(gd, spell).recast * 1000
     const ends = new Map<number, CooldownEnd>()
     endsBySlot.set(key, ends)
+    // the stretches the slot held another skill (a W swapped to the Mimic): not theirs to use then, never "ready"
+    const elsewhere = slotHeldElsewhere(p, slot, index, start, end, gd)
     const busy =
       recastMs > 0
         ? merge([
             ...cooldowns(p, world, gd, slot, cooldownUses(gd, spell.name, index, allCasts), recastMs, ends),
             ...blind.map((b): Span => [b[0], b[1] + recastMs]),
+            ...elsewhere,
           ])
-        : []
+        : merge(elsewhere)
     busyBySlot.set(key, busy)
     return {
       key,

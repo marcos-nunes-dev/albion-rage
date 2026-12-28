@@ -307,3 +307,11 @@ export function minOf(xs: Iterable<number>): number {
   }
   return m
 }
+
+/** A stage's suffix: _MULTI (the 2nd stage when no number: BLOOD_BLADE_MULTI, HOLYSHIELD_MULTI), _MULTI2, _MULTI_2. */
+export const STAGE = /_MULTI_?(\d*)$/
+
+/** The first stage's name of a multi-stage skill (BLOOD_BLADE for BLOOD_BLADE_MULTI2), else the name itself. */
+export function stageRoot(name: string): string {
+  return name.replace(STAGE, '')
+}

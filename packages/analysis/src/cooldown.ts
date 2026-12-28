@@ -11,7 +11,7 @@
 import type { GameData, Spell } from '@ang/game-data'
 import { SLOTS, type SlotName } from './comp'
 import { covered } from './presence'
-import { between, firstAt, formOwner, lowerBound } from './util'
+import { between, firstAt, formOwner, lowerBound, STAGE, stageRoot } from './util'
 import {
   type Cast,
   type CooldownBoost,
@@ -40,13 +40,8 @@ export const READY_SLACK_MS = 1000
 /** How long a multi-stage skill waits for its next stage before its cooldown starts (assumed: not in the game data). */
 const STAGE_WINDOW_MS = 5000
 
-/** A stage's suffix: _MULTI (the 2nd stage when no number: BLOOD_BLADE_MULTI, HOLYSHIELD_MULTI), _MULTI2, _MULTI_2. */
-const STAGE = /_MULTI_?(\d*)$/
-
-/** The first stage's name of a multi-stage skill (BLOOD_BLADE for BLOOD_BLADE_MULTI2), else the name itself. */
-export function stageRoot(name: string): string {
-  return name.replace(STAGE, '')
-}
+// the first stage's name of a multi-stage skill: util.ts (the loadout over time reads it too)
+export { stageRoot } from './util'
 
 const stagesKnown = new WeakMap<GameData, Map<string, { recast: number; more: boolean }>>()
 
