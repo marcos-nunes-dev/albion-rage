@@ -25,24 +25,57 @@ const KEYS: [SlotName, string][] = [
 /** Defensive / escape slots checked at a death. */
 export const DEFENSIVE_KEYS = ['R', 'D', 'F', '1']
 
+/** How a cooldown stretch of a slot ended (keyed by its end): fixed by the server, and the soonest it may have ended. */
+export interface CooldownEnd {
+  pinned: boolean
+  earliest: number
+}
+
+/** A defensive back from cooldown under a reaction time before a death (PlayerBreakdown deaths justBack). */
+export interface JustBack {
+  key: string
+  /** Surely back this long before the death (s, to the tenth). */
+  agoS: number
+  /** The server fixed when (the app's exact time): "sem tempo de usar" is a fact. */
+  pinned: boolean
+  /** Else: it may have been back since this long before (s, to the tenth; null: unknown, out of sight). */
+  mayAgoS?: number | null
+}
+
+const tenths = (ms: number) => Math.round(ms / 100) / 10
+
 /**
  * The defensives at a death at `t`: ready, back from their cooldown (busy) the reaction time of the one "could act"
  * rule before it (control.ts FREE_MIN_MS: time enough to see it and press it), and just back, later than that (with
- * how long before the death, seconds to the tenth). One used in that time is busy at the death: neither.
+ * how long before the death, and whether the server fixed it: an estimate may have been back well before). One used
+ * in that time is busy at the death: neither. Not the drop's or the defense's question (evaluate/common.ts whyAbsent):
+ * there the skill must be back when the window opens and the window is the reaction time (the late gate); a death has
+ * no window, so the reaction time is asked from when it came back. Same cooldown reading (busy is readyBounds' latest
+ * and slack), same reaction rule (uma-verdade, 2026-12-28).
  */
 export function defensivesAtDeath(
   keys: readonly string[],
   busyBySlot: ReadonlyMap<string, Span[]>,
   t: number,
-): { ready: string[]; justBack: { key: string; agoS: number }[] } {
+  endsBySlot: ReadonlyMap<string, ReadonlyMap<number, CooldownEnd>> = new Map(),
+): { ready: string[]; justBack: JustBack[] } {
   const ready: string[] = []
-  const justBack: { key: string; agoS: number }[] = []
+  const justBack: JustBack[] = []
   for (const key of keys) {
     const busy = busyBySlot.get(key)
     if (!busy || inside(busy, t)) continue
     const back = busy.find((s) => t - FREE_MIN_MS >= s[0] && t - FREE_MIN_MS < s[1])?.[1]
-    if (back == null) ready.push(key)
-    else justBack.push({ key, agoS: Math.round((t - back) / 100) / 10 })
+    if (back == null) {
+      ready.push(key)
+      continue
+    }
+    // a stretch ended by a cooldown read (else out of sight: when it came back is not known)
+    const end = endsBySlot.get(key)?.get(back)
+    justBack.push(
+      end?.pinned
+        ? { key, agoS: tenths(t - back), pinned: true }
+        : { key, agoS: tenths(t - back), pinned: false, mayAgoS: end ? tenths(t - end.earliest) : null },
+    )
   }
   return { ready, justBack }
 }
@@ -57,7 +90,15 @@ const COMBO_MIN_USES = 5
  * ready slack, as the drop verdicts read it: "parada e pronta" here never contradicts "em recarga" there). A transform's slot
  * also waits for its form's big skill (the drop needs both, cooldownAt).
  */
-function cooldowns(p: Player, world: World, gd: GameData, slot: number, uses: Cast[], recastMs: number, coverageMs: number): Span[] {
+function cooldowns(
+  p: Player,
+  world: World,
+  gd: GameData,
+  slot: number,
+  uses: Cast[],
+  recastMs: number,
+  ends: Map<number, CooldownEnd>,
+): Span[] {
   // before the first use we don't know: assume the skill was on cooldown for one recast from the start
   const out: Span[] = [[world.battle.start - 1, world.battle.start + recastMs]]
   // each use's next use of the same spell, in one backward pass (a scan per use was quadratic in casts)
@@ -69,8 +110,12 @@ function cooldowns(p: Player, world: World, gd: GameData, slot: number, uses: Ca
     after.set(c.spell, c.t)
   }
   uses.forEach((c, i) => {
-    const ready = readyBounds(p, c, slot, next[i] as number, world, gd, { coverageMs })
-    out.push([c.t, ready.latest + (ready.pinned ? EDGE_SLACK_MS : READY_SLACK_MS)])
+    const ready = readyBounds(p, c, slot, next[i] as number, world, gd)
+    const end = ready.latest + (ready.pinned ? EDGE_SLACK_MS : READY_SLACK_MS)
+    out.push([c.t, end])
+    const known = ends.get(end)
+    if (!known || known.earliest > ready.earliest)
+      ends.set(end, { pinned: ready.pinned && (known?.pinned ?? true), earliest: ready.earliest })
   })
   return merge(out)
 }
@@ -104,31 +149,32 @@ interface SlotsInput {
   minutes: number
   /** Battle-clock seconds of a timestamp. */
   sec: (t: number) => number
-  /** The coverage window (the player's own recasts seen bound the cooldowns: cooldown.ts readyBounds). */
-  coverageMs: number
 }
 
 /**
  * Each slot of the loadout (and the cape's passive): its uses, its cooldown stretches (busy, out of sight
  * included), and the drop skill held for the call. What it did is added by the breakdown.
  */
-export function slotsOf(p: Player, world: World, gd: GameData, { casts, allCasts, blind, active, minutes, sec, coverageMs }: SlotsInput) {
+export function slotsOf(p: Player, world: World, gd: GameData, { casts, allCasts, blind, active, minutes, sec }: SlotsInput) {
   const { start, end } = world.battle
   // the drop skill (comp role): held for the call
   const dropSpell = p.attackRole ? p.loadout[SLOTS.E] : -1
 
   // per slot: uses, cooldown, what it did, stretches ready and unused
   const busyBySlot = new Map<string, Span[]>()
+  const endsBySlot = new Map<string, Map<number, CooldownEnd>>()
   const loadout = KEYS.map(([slot, key]) => ({ key, slot: SLOTS[slot], index: p.loadout[SLOTS[slot]] ?? -1 })).filter((s) => s.index > 0)
   const slots: SlotBreakdown[] = loadout.map(({ key, slot, index }) => {
     const spell = gd.spell(index)
     const uses = casts.filter((c) => c.spell === index)
     // a multi-stage skill's cooldown is its stages' (the first stage's own recast is often 0: cooldown.ts stageRecast)
     const recastMs = stageRecast(gd, spell).recast * 1000
+    const ends = new Map<number, CooldownEnd>()
+    endsBySlot.set(key, ends)
     const busy =
       recastMs > 0
         ? merge([
-            ...cooldowns(p, world, gd, slot, cooldownUses(gd, spell.name, index, allCasts), recastMs, coverageMs),
+            ...cooldowns(p, world, gd, slot, cooldownUses(gd, spell.name, index, allCasts), recastMs, ends),
             ...blind.map((b): Span => [b[0], b[1] + recastMs]),
           ])
         : []
@@ -193,5 +239,5 @@ export function slotsOf(p: Player, world: World, gd: GameData, { casts, allCasts
     const form = formOwner(spellName)
     return (form && slots.find((s) => s.key !== 'C' && s.spell === form)) || null
   }
-  return { loadout, slots, busyBySlot, slotOf }
+  return { loadout, slots, busyBySlot, endsBySlot, slotOf }
 }

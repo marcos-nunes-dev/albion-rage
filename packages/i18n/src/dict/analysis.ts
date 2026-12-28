@@ -303,6 +303,10 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [/^talvez em recarga: um cast dele há (\d+)s não foi visto$/, 'maybe on cooldown: a cast of theirs $1s ago was not seen'],
   [/^talvez em recarga: voltou da recarga há <1s \(usou há (\d+)s\)$/, 'maybe on cooldown: came back under 1s before (used $1s ago)'],
   [
+    /^talvez em recarga: pelas recargas dele vistas na luta \((\d+)s\) já tinha voltado, mas o jogo não confirma \(usou há (\d+)s\)$/,
+    'maybe on cooldown: by their own recasts seen in the fight ($1s) it was back, but the game data does not confirm it (used $2s ago)',
+  ],
+  [
     /^talvez em recarga: pode ter voltado há até (\d+)s, com certeza só há <1s \(usou há (\d+)s\)$/,
     'maybe on cooldown: may have come back up to $1s before, surely only under 1s before (used $2s ago)',
   ],
@@ -779,6 +783,11 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     /^Morreu aos (\d+:\d+) com (.+) de volta da recarga só ([\d,]+) s antes, sem tempo de usar\.$/,
     (m, tr) =>
       `Died at ${m[1]} with ${readyList(m[2] as string, tr)} back from cooldown only ${num(m[3] as string)} s before, no time to use it.`,
+  ],
+  [
+    /^Morreu aos (\d+:\d+) com (.+) de volta da recarga com certeza só ([\d,]+) s antes; pode ter voltado (?:há até ([\d,]+) s|antes)\.$/,
+    (m, tr) =>
+      `Died at ${m[1]} with ${readyList(m[2] as string, tr)} surely back from cooldown only ${num(m[3] as string)} s before; it may have been back ${m[4] ? `up to ${num(m[4])} s before` : 'earlier'}.`,
   ],
   [
     /^Morreu aos (\d+:\d+) fora da vista dos gravadores: sem dado das defensivas\.$/,

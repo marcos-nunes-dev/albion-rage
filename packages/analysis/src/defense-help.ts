@@ -131,8 +131,6 @@ export function defenseHelp(
   until: number,
   deaths: Map<string, number>,
   victims: Set<string>,
-  /** The coverage window (the helpers' own recasts seen bound "pronta desde": cooldown.ts readyBounds). */
-  coverageMs?: number,
 ): DefenseHelp {
   const from = burst.start - 1000
   // a skill's effects arrive under child spells (HOLYORB_EFFECT…): name them by the loadout spell
@@ -194,7 +192,7 @@ export function defenseHelp(
     // they used it, so it was ready by then at the latest (cooldown reductions make the estimate long)
     if (!previous) return null
     const slot = helper.loadout.indexOf(index)
-    return Math.min(readyBounds(helper, previous, slot, own.t, world, gd, { spell: skill, coverageMs }).latest, own.t)
+    return Math.min(readyBounds(helper, previous, slot, own.t, world, gd, { spell: skill }).latest, own.t)
   }
   // the first time an enemy hurt each ally in the engage
   const firstHit = new Map<string, number>()

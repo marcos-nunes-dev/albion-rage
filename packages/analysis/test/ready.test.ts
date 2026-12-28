@@ -100,7 +100,6 @@ describe('when the skill was ready: one reading everywhere', () => {
       blind: [],
       active: [[0, 60_000]],
       minutes: 1,
-      coverageMs: 3000,
       sec: (t) => t / 1000,
     })
     expect(busyBySlot.get('E')?.some(([a, b]) => a === 25_000 && b === latest + READY_SLACK_MS)).toBe(true)

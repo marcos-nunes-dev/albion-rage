@@ -10,6 +10,7 @@ import {
   mergeSegments,
   type Player,
   parseComp,
+  readyBounds,
   type World,
 } from '../src'
 import { useSpellTree } from '../src/util'
@@ -328,7 +329,8 @@ describe("an ally's Royal Jacket that comes and goes", () => {
 
 // 2026-12-28 audit: a Holy Fall (30 s, a quarter of what is left back by its own reset right after) recast every 18 s by
 // a player without the app (cooldown reduction), read "talvez em recarga: voltou da recarga há <1s" 23 s after a use,
-// against the game data's ~22 s, in an engage of 3 deaths. Their own recasts seen bound it.
+// against the game data's ~22 s. Their own recasts seen say it was back, but a help we do not know of in a stretch
+// seen would be a ceiling for a use without it: never a charge on its own, only what a maybe was (albion-expert).
 describe("the player's own recasts seen", () => {
   const ownReset = (t: number): CooldownBoost => ({
     t,
@@ -348,10 +350,27 @@ describe("the player's own recasts seen", () => {
     return { player, world }
   }
 
-  it('a recast seen in 18.1 s makes the skill ready 23 s after a use', () => {
+  it('a recast seen in 18.1 s: back by their recasts 23 s after a use, still a maybe (never "pronta")', () => {
     const { player, world } = seenSetup()
     const at = cooldownAt(player, role, 33_000, world, gd, 3000)
-    expect(at.state).toBe('ready')
+    expect(at).toMatchObject({ state: 'maybe', seenBack: { recastMs: 18_100 } })
+    expect(describeCooldown(at)).toContain(
+      'pelas recargas dele vistas na luta (18s) já tinha voltado, mas o jogo não confirma (usou há 23s)',
+    )
+    // the charge's reading is the game data's
+    expect(readyBounds(player, use(10_000, 1), 2, 33_000, world, gd, { coverageMs: 3000 })).toMatchObject({
+      latest: 32_650,
+      seen: { at: 28_100 },
+    })
+  })
+
+  it('a stretch in other gear says nothing of this use (its cooldown reduction)', () => {
+    const { player, world } = seenSetup()
+    player.gearLog = [
+      { t: 0, equipment: [1, 0, 0, 2] },
+      { t: 60_000, equipment: [1, 0, 0, 3] },
+    ]
+    expect(cooldownAt(player, role, 33_000, world, gd, 3000).seenBack).toBeUndefined()
   })
 
   it('without one, the estimate knows only when it was surely back: never "voltou há <1s"', () => {
@@ -365,7 +384,7 @@ describe("the player's own recasts seen", () => {
   it('a stretch with a reset this use did not get says nothing of it', () => {
     // the first use's reset never came: the seen recasts all had one
     const { player, world } = seenSetup([ownReset(50_600), ownReset(68_700)])
-    expect(cooldownAt(player, role, 33_000, world, gd, 3000).state).not.toBe('ready')
+    expect(cooldownAt(player, role, 33_000, world, gd, 3000).seenBack).toBeUndefined()
   })
 
   it('a stretch with a cooldown-rate buff in it says nothing (its gain hangs on how long it ran)', () => {
@@ -377,17 +396,17 @@ describe("the player's own recasts seen", () => {
       haste: [{ value: 0.8, spans: [[51_000, 54_000, 54_000]] }],
     }
     const { player, world } = seenSetup([ownReset(10_600), ownReset(50_600), hood, ownReset(68_700)])
-    expect(cooldownAt(player, role, 33_000, world, gd, 3000).state).not.toBe('ready')
+    expect(cooldownAt(player, role, 33_000, world, gd, 3000).seenBack).toBeUndefined()
   })
 
   it('a stretch out of sight, or sooner than the game data allows, is no recast', () => {
     // out of sight from 55 s to 65 s: an ally's buff there would be missed
     const unseen = seenSetup()
     unseen.player.seen = unseen.player.seen.filter((t) => t < 55_000 || t > 65_000)
-    expect(cooldownAt(unseen.player, role, 33_000, unseen.world, gd, 3000).state).not.toBe('ready')
+    expect(cooldownAt(unseen.player, role, 33_000, unseen.world, gd, 3000).seenBack).toBeUndefined()
     // two uses 5 s apart (a doubled or cut cast): under the soonest (25.5 s − 7.5 s = 18 s)
     const doubled = seenSetup([ownReset(10_600), ownReset(50_600), ownReset(55_600)], [10_000, 50_000, 55_000])
-    expect(cooldownAt(doubled.player, role, 33_000, doubled.world, gd, 3000).state).not.toBe('ready')
+    expect(cooldownAt(doubled.player, role, 33_000, doubled.world, gd, 3000).seenBack).toBeUndefined()
   })
 
   it('a player with the app: the server says when it was back (voltou há <1s is a fact)', () => {

@@ -261,14 +261,13 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     p.recorder != null ? [] : subtract([[start, end]], seenSpans.length ? sightSpans(world, p, [[start, end]], ctx.coverageMs) : [])
 
   // ---- per slot: uses, cooldown, the drop skill held for the call (slots.ts)
-  const { loadout, slots, busyBySlot, slotOf } = slotsOf(p, world, gd, {
+  const { loadout, slots, busyBySlot, endsBySlot, slotOf } = slotsOf(p, world, gd, {
     casts,
     allCasts,
     blind,
     active,
     minutes,
     sec,
-    coverageMs: ctx.coverageMs,
   })
 
   // ---- what the player did: hits, heals, CC, per slot and per 2 s slice
@@ -458,7 +457,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     // a defensive counts at a death when it was back (busy: readyBounds, the one "when was it ready") the reaction
     // time of the one "could act" rule before it (control.ts FREE_MIN_MS); back later than that, it is said as such
     // (2026-12-28 audit: "morreu com peito disponível" with the chest back 0.92 s, a second rule of 500 ms here)
-    const { ready, justBack } = defensivesAtDeath(defensiveKeys, busyBySlot, t)
+    const { ready, justBack } = defensivesAtDeath(defensiveKeys, busyBySlot, t, endsBySlot)
     return {
       t: sec(t),
       // the death and most of the 10 s before seen by a recorder: only then is "nothing ready" a fact (out of sight,

@@ -12,10 +12,10 @@ import type { GameData, Spell } from '@ang/game-data'
 import { SLOTS, type SlotName } from './comp'
 import { covered } from './presence'
 import { between, firstAt, formOwner, lowerBound } from './util'
-import { type Cast, type CooldownBoost, dropSpells, type HasteSpan, isOwnDropCast, type Player, type World } from './world'
+import { type Cast, type CooldownBoost, dropSpells, type HasteSpan, isOwnDropCast, type Player, type World, wornGear } from './world'
 
 /** Largest cooldown reduction we assume a player can have (items + food). */
-const MAX_COOLDOWN_REDUCTION = 0.15
+export const MAX_COOLDOWN_REDUCTION = 0.15
 
 /**
  * A time measured off the wire is good to about a tick and the packets' jitter: landing this close past a timing
@@ -113,6 +113,11 @@ export interface CooldownInfo {
    * soonest the game data allows): "pode ter voltado há até Ns", never a return time it does not know.
    */
   mayBackAgoMs?: number
+  /**
+   * 'maybe' by the game data, but back by the player's own recasts seen in the fight (readyBounds seen): the shortest
+   * one. Still a maybe: never a charge on its own (albion-expert, 2026-12-28).
+   */
+  seenBack?: { recastMs: number }
   /** Resets / cooldown-rate buffs since the last use (e.g. Assassin Hood), with how long ago. */
   boosts: { spell: string; via: 'cast' | 'received'; agoMs: number }[]
 }
@@ -187,7 +192,7 @@ export function cooldownAt(
   // a form skill is used from the transform's slot (the server's recalculations and resets are that slot's)
   const own = p.loadout.indexOf(last.spell ?? -1)
   const slot = own < 0 && last === lastForm && transform ? p.loadout.findIndex((i) => i > 0 && gd.spell(i).name === transform) : own
-  const { earliest, latest, recastMs, pinned, boosts: used } = readyBounds(p, last, slot, t, world, gd, { role, coverageMs })
+  const { earliest, latest, recastMs, pinned, boosts: used, seen } = readyBounds(p, last, slot, t, world, gd, { role, coverageMs })
 
   // back by the clock, and a cast of theirs nobody saw since the last use: maybe, said as such, never "ready in -N s"
   // (2026-12-18 audit, 18 verdicts); only one inside the last recast: an older one would be back by now anyway
@@ -209,6 +214,8 @@ export function cooldownAt(
     ...(unseen != null ? { unseenAgoMs: t - unseen } : {}),
     ...(edge ? { backAgoMs: t - latest } : {}),
     ...(edge && !pinned && t - earliest >= READY_SLACK_MS ? { mayBackAgoMs: t - earliest } : {}),
+    // a maybe by the game data that their own recasts say was back: said so, still a maybe (never a charge: readyBounds)
+    ...(state === 'maybe' && unseen == null && seen && t >= seen.at + READY_SLACK_MS ? { seenBack: { recastMs: seen.recastMs } } : {}),
   }
 }
 
@@ -224,6 +231,11 @@ export interface ReadyBounds {
   pinned: boolean
   /** The resets and cooldown-rate changes that moved it, with how long before `until` (CooldownInfo.boosts). */
   boosts: CooldownInfo['boosts']
+  /**
+   * Back sooner than `latest` by the player's own recasts seen in the fight (recastSeen; only with the coverage window):
+   * when, and the recast seen. Never a charge: it only tells a maybe apart (cooldownAt seenBack).
+   */
+  seen?: { at: number; recastMs: number } | null
 }
 
 /** How close a reset and the server's recalculation of the slot read when they came together (clock-estimated tick). */
@@ -382,7 +394,7 @@ export function readyBounds(
     }
     return done ?? Math.max(at, startAt) + left
   }
-  const latest0 = walk(recastMs, stageEnd, rateLatest, (left, amount, relative) =>
+  const latest = walk(recastMs, stageEnd, rateLatest, (left, amount, relative) =>
     Math.max(0, relative ? left * (1 - amount) : left - amount * 1000),
   )
   const early = walk(
@@ -392,18 +404,23 @@ export function readyBounds(
     (left, amount, relative) => Math.max(0, left - (relative ? amount * recastMs : amount * 1000)),
   )
   // the player's own recast, seen: two uses of it this far apart, with no more help between them than this use got,
-  // and it was surely back after one more such stretch (2026-12-28 audit: a Holy Fall recast every 18 s by a player
-  // without the app, read "talvez em recarga" against the game data's ~22 s, in an engage of 3 deaths). Not when the
-  // server's own reckoning is there (it is exact), nor with a slow on this use (it ran slower than any seen).
-  let latest = latest0
+  // in the same gear: it was back after one more such stretch (2026-12-28 audit: a Holy Fall recast every 18 s by a
+  // player without the app, read "talvez em recarga" against the game data's ~22 s). A weaker kind of evidence than the
+  // game data or the server: a help we do not know of (the game data's ~22 s against the server's ~18 s shows there are
+  // some) in a stretch seen would be a ceiling for a use without it. So it never moves `latest`, what a charge reads
+  // ("não usou, pronta", "morreu com X disponível"); it only says what a maybe was (albion-expert, 2026-12-28). Not
+  // when the server's own reckoning is there (exact), nor with a slow on this use (it ran slower than any seen).
+  let seen: ReadyBounds['seen'] = null
   if (coverageMs != null && !updates.length && !runs.some((r) => r.value < 0)) {
     const got = new Map<string, number>()
     for (const x of resets) got.set(x.boost.spell, (got.get(x.boost.spell) ?? 0) + 1)
-    for (const seen of recastSeen(p, use, spell, slot, world, gd, coverageMs)) {
-      // the stretch seen had no help this use lacked: its resets all in this one's (more help on this use only brings
-      // it back sooner). A cooldown-rate buff's gain hangs on how long it ran: a stretch with one says nothing here.
-      if ([...seen.resets].some(([name, n]) => (got.get(name) ?? 0) < n)) continue
-      latest = Math.min(latest, use.t + seen.ms)
+    const gear = gearKey(p, use.t)
+    for (const stretch of recastSeen(p, use, spell, slot, world, gd, coverageMs)) {
+      // no help this use lacked: its resets all in this one's (more help on this use only brings it back sooner); a
+      // cooldown-rate buff's gain hangs on how long it ran, so a stretch with one is never kept (recastSeen)
+      if (stretch.gear !== gear || [...stretch.resets].some(([name, n]) => (got.get(name) ?? 0) < n)) continue
+      const back = use.t + stretch.ms
+      if (back < latest && (!seen || back < seen.at)) seen = { at: back, recastMs: stretch.ms }
     }
   }
   const earliest = Math.min(early, latest)
@@ -419,12 +436,25 @@ export function readyBounds(
   for (const x of resets) if (x.t < latest) name(x.boost)
   // pinned: nothing started after the server's last recalculation (one running across it is in it)
   const pinned = lastUpdate != null && !runs.some((r) => r.possible.some(([a]) => a > lastUpdate)) && !resets.some((x) => x.t > lastUpdate)
-  return { earliest, latest, recastMs, pinned, boosts: used }
+  return { earliest, latest, recastMs, pinned, boosts: used, seen }
 }
 
-/** One stretch between two of a player's uses of a skill, seen whole: how long, and the resets that helped it. */
+/** The gear a player wore at t, as a key (the last worn snapshot by then; '' with none seen: the one kit known). */
+function gearKey(p: Player, t: number): string {
+  // a hand-made player may carry no log
+  const log = p.gearLog ?? []
+  for (let i = firstAt(log, t + 1) - 1; i >= 0; i--) {
+    const g = log[i] as Player['gearLog'][number]
+    if (wornGear(g.equipment)) return g.equipment.join(',')
+  }
+  return ''
+}
+
+/** One stretch between two of a player's uses of a skill, seen whole: how long, the gear, and the resets that helped it. */
 interface RecastSeen {
   ms: number
+  /** The gear worn all along it (gearKey). */
+  gear: string
   /** The resets of its slot used in it, by spell, counted. */
   resets: Map<string, number>
 }
@@ -464,6 +494,9 @@ function recastSeen(p: Player, use: Cast, spell: Spell, slot: number, world: Wor
     const a = uses[i - 1] as Cast
     const b = uses[i] as Cast
     if (b.t <= a.t || (a.seq != null && a.seq === b.seq) || !watchedThroughout(world, p, a.t, b.t, coverageMs)) continue
+    // the same gear all along (its cooldown reduction): a swap inside it, and the stretch is no one kit's
+    const gear = gearKey(p, a.t)
+    if ((p.gearLog ?? []).some((g) => g.t > a.t && g.t <= b.t && wornGear(g.equipment) && gearKey(p, g.t) !== gear)) continue
     const resets = new Map<string, number>()
     let hasted = false
     let slowed = false
@@ -486,9 +519,9 @@ function recastSeen(p: Player, use: Cast, spell: Spell, slot: number, world: Wor
         for (const [s, amount, relative] of x.reset) if (resetApplies(s, slot)) floor -= relative ? amount * recastMs : amount * 1000
     if (b.t - a.t < floor - EDGE_SLACK_MS) continue
     // the shortest per kind of help: a reading goes through the kinds, not every stretch
-    const kind = [...resets].sort(([x], [y]) => (x < y ? -1 : 1)).join(',')
+    const kind = `${gear}|${[...resets].sort(([x], [y]) => (x < y ? -1 : 1)).join(',')}`
     const known = byKind.get(kind)
-    if (!known || b.t - a.t < known.ms) byKind.set(kind, { ms: b.t - a.t, resets })
+    if (!known || b.t - a.t < known.ms) byKind.set(kind, { ms: b.t - a.t, gear, resets })
   }
   out.push(...byKind.values())
   return out
@@ -699,6 +732,9 @@ export function describeCooldown(c: CooldownInfo, label?: (name: string) => stri
           ? `talvez em recarga: usou há ${s(c.lastUseAgoMs)}; depois disso, um cast dele há ${s(c.unseenAgoMs)} não foi visto`
           : `talvez em recarga: um cast dele há ${s(c.unseenAgoMs)} não foi visto`
       // back under a second before: our clock and the game's are that far apart
+      // their own recasts say it was back; the game data does not confirm it
+      if (c.seenBack)
+        return `talvez em recarga: pelas recargas dele vistas na luta (${s(c.seenBack.recastMs)}) já tinha voltado, mas o jogo não confirma (usou há ${s(c.lastUseAgoMs ?? 0)})${boosted}`
       // an estimate knows when it was surely back, not when it came back: said as a span
       if (c.backAgoMs != null && c.mayBackAgoMs != null)
         return `talvez em recarga: pode ter voltado há até ${s(c.mayBackAgoMs)}, com certeza só há <1s (usou há ${s(c.lastUseAgoMs ?? 0)})${boosted}`

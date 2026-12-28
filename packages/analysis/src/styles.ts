@@ -11,7 +11,7 @@ import { callConfirmsDrop } from './calls'
 import { cleansedSomething, isCleanse, isPurge, ownUses, purgedSomething, purgeOfOurFight } from './cleanse'
 import { SLOTS } from './comp'
 import { ccKindOf } from './control'
-import { stageRecast } from './cooldown'
+import { MAX_COOLDOWN_REDUCTION, stageRecast } from './cooldown'
 import type { PhaseEvaluation } from './evaluate'
 import { ccHolds } from './metrics'
 import { CORE_MS, inFront } from './phases'
@@ -449,12 +449,12 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
     return list
   }
   const weaponOf = (p: Player) => p.equipment[0]?.base ?? ''
-  /** A player's drop skill's recast, less the 15% a cooldown reduction may take (the shortest it may be back in). */
+  /** A player's drop skill's recast, less what a cooldown reduction may take (cooldown.ts: the shortest it may be back in). */
   const eRecastMs = (p: Player): number => {
     const index = p.loadout[SLOTS.E] ?? -1
     // a multi-stage E's recast is its stages' (BLOOD_BLADE's own is 0: cooldown.ts stageRecast)
     const recast = index > 0 ? stageRecast(gd, gd.spell(index)).recast : 0
-    return recast > 0 ? recast * 1000 * 0.85 : 0
+    return recast > 0 ? recast * 1000 * (1 - MAX_COOLDOWN_REDUCTION) : 0
   }
   // A big fight: every drop-skill cast of our damage dealers while fighting, where it was aimed (else where
   // the caster stood), and how many of ours landed with it against how many land in that spot around it

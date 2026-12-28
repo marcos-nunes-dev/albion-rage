@@ -89,6 +89,11 @@ export function whyAbsent(
       : { status: 'uncovered', cooldown: null, issue: ABSENCE_ISSUE.uncovered }
   // by a stretch on a battle mount whose getting on and off nobody saw: on it or not is unknown, not their fault
   if (battleMountUnsure(world, p.name, t)) return { status: 'uncovered', cooldown: null, issue: ABSENCE_ISSUE.battleMountUnsure }
+  // Ready when it was owed: back (readyBounds latest + READY_SLACK_MS / EDGE_SLACK_MS) by the window's opening; the
+  // reaction time is the window itself, asked by the late gate (control.ts couldActIn from when it was owed). Not the
+  // death note's question (breakdown/slots.ts defensivesAtDeath): a death has no window, so there the reaction time
+  // (FREE_MIN_MS) is asked after the skill came back. Same cooldown reading, same reaction rule; two questions
+  // (uma-verdade, 2026-12-28).
   const cooldown = cooldownAt(p, role, t, world, gd, coverage)
   if (cooldown.state === 'cooldown') return { status: 'cooldown', cooldown, issue: describeCooldown(cooldown, gd.spellLabel) }
   if (!covered(world, p, t, coverage)) return { status: 'uncovered', cooldown, issue: ABSENCE_ISSUE.uncovered }

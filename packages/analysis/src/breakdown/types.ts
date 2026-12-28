@@ -249,13 +249,14 @@ export interface PlayerBreakdown {
   /**
    * seen: the death and most of the 10 s before in a recorder's sight (absent in reports before 2026-12-22: seen).
    * ready: back from cooldown a reaction time (control.ts FREE_MIN_MS) before the death; justBack: back later than
-   * that, seconds before the death (slots.ts defensivesAtDeath; absent: none, or reports before 2026-12-28).
+   * that, surely agoS before the death; pinned: the server fixed it, else it may have been back since mayAgoS (null:
+   * unknown) (slots.ts defensivesAtDeath; absent: none, or reports before 2026-12-28).
    */
   deaths: {
     t: number
     seen?: boolean
     ready: string[]
-    justBack?: { key: string; agoS: number }[]
+    justBack?: { key: string; agoS: number; pinned?: boolean; mayAgoS?: number | null }[]
     controlled?: boolean
     fallS?: number | null
   }[]

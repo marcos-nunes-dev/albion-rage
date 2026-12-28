@@ -1262,7 +1262,7 @@ export function evaluateDefense(
     groups,
     survival: lived,
     survivalUntil,
-    help: defenseHelp(burst, world, gd, until, deaths, victims, coverage),
+    help: defenseHelp(burst, world, gd, until, deaths, victims),
     stoppers: engageStoppers(burst, attack, present, world, gd, coverage),
     attack,
   }

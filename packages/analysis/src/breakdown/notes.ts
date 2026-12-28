@@ -198,7 +198,19 @@ export function notesOf(
       // back from cooldown under a reaction time before the death: never "disponível" (slots.ts defensivesAtDeath)
       const back = x.justBack.map((j) => SLOT_WORD[j.key] ?? slotWord(j.key)).join(', ')
       const agoS = Math.max(...x.justBack.map((j) => j.agoS))
-      add('info', `Morreu aos ${clock(x.t)} com ${back} de volta da recarga só ${rate(agoS)} s antes, sem tempo de usar.`, x.t)
+      // "sem tempo de usar" only when the server fixed when it came back; an estimate knows only when it was surely
+      // back, and may have been back well before (cooldown.ts describeCooldown, the same honest wording)
+      const may = x.justBack.every((j) => j.pinned) ? null : x.justBack.map((j) => (j.pinned ? j.agoS : j.mayAgoS))
+      if (!may) add('info', `Morreu aos ${clock(x.t)} com ${back} de volta da recarga só ${rate(agoS)} s antes, sem tempo de usar.`, x.t)
+      else {
+        const known = may.every((m) => m != null)
+        const upTo = known ? ` há até ${rate(Math.max(...(may as number[])))} s` : ' antes'
+        add(
+          'info',
+          `Morreu aos ${clock(x.t)} com ${back} de volta da recarga com certeza só ${rate(agoS)} s antes; pode ter voltado${upTo}.`,
+          x.t,
+        )
+      }
     } else if (!x.ready.length) add('info', `Morreu aos ${clock(x.t)} com as defensivas em recarga.`, x.t)
     else if (x.controlled) add('info', `Morreu aos ${clock(x.t)} sob CC: ${ready} ${avail}, mas sem como usar.`, x.t)
     else if (burst)
