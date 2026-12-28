@@ -30,6 +30,12 @@ describe('a sent fight uploaded in parts', () => {
     expect(second.events[2]?.ts).toBe(10 * MIN)
   })
 
+  it("a part's start is its own first event, never the older state it carries (recordings.start_at)", () => {
+    const [, second] = sessionParts(segment, { from: 0, to: null })[1] as [number, RecordingSegment]
+    expect(second.events[0]?.ts).toBe(1 * MIN)
+    expect(second.meta.start).toBe(10 * MIN)
+  })
+
   it('only inside the window', () => {
     const parts = sessionParts(segment, { from: 15 * MIN, to: 25 * MIN })
     expect(parts.map(([k]) => k)).toEqual([0])

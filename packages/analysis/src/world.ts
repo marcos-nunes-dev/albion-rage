@@ -2,11 +2,20 @@
 // side, and when some recorder could see them (coverage). Object ids are resolved in time order
 // because the server reuses them after a Leave.
 
-import type { CastEvent, ForcedMovementEvent, HealthEvent, Vec2 } from '@ang/albion'
+import {
+  type CastEvent,
+  FALL_TOLERANCE_MS,
+  type ForcedMovementEvent,
+  type HealthEvent,
+  isLethalHit,
+  untoldDeaths,
+  type Vec2,
+  wornGear,
+} from '@ang/albion'
 import type { CooldownReset, GameData, Item, Spell } from '@ang/game-data'
 import { type AttackRole, type Comp, type DefenseRole, type Role, SLOTS } from './comp'
 import { ENEMY_ANSWERS } from './defense-catalog'
-import { type Battle, FALL_TOLERANCE_MS, type MergedEvent } from './merge'
+import type { Battle, MergedEvent } from './merge'
 import { between, firstAt, formOwner, inFamily, lowerBound, maxOf, namedAfter, useSpellTree } from './util'
 
 export const EFFECT_ORIGIN: Record<number, string> = {
@@ -1054,39 +1063,32 @@ const MOUNT_SLOT = 7
 /** A recording with no event at all for this long had stopped (a busy fight sends several per second). */
 const RECORDING_GAP_MS = 30_000
 
-/** A lethal hit and the victim's zeroed gear are one death within this (63-69 ms on real deaths). */
-const LETHAL_GEAR_MS = 1000
-
 /**
- * Deaths no Died told. A recorder that died gets no Died for anyone after its own death, though the fight still
- * streams in (2026-12-28 audit: a coup de grâce, the victim's gear zeroed, no Died; 18 such deaths in a week's
- * recordings, every one after the recorder's death). A death is then the hit that left no health (newHealth null:
- * 919 of 955 such hits on players came with their Died) with the victim's gear zeroed (a dead player's update)
- * around it; its causer is the killer. Never where a Died or kill of that player is near, from any recorder.
+ * Deaths no Died told (@ang/albion untoldDeaths: a lethal hit with the victim's gear zeroed around it, the rule
+ * the app's fight list reads too); its causer is the killer. Never where a Died or kill of that player is near,
+ * from any recorder.
  */
 export function diedUntold(hits: readonly Hit[], zeroedAt: ReadonlyMap<Player, number[]>, told: readonly Mark[]): Mark[] {
-  const out: Mark[] = []
-  const fell = (p: Player, t: number) =>
-    [...told, ...out].some(
+  const lethal = hits.flatMap((h) =>
+    isLethalHit(h) && h.targetEntity?.kind === 'player' ? [{ t: h.t, victim: h.targetEntity.player, hit: h }] : [],
+  )
+  const fell = ({ t, victim: p }: { t: number; victim: Player }) =>
+    told.some(
       (m) =>
         (m.type === 'death' || m.type === 'kill') &&
         Math.abs(m.t - t) <= FALL_TOLERANCE_MS &&
         (m.victimName === p.name || (m.victim?.kind === 'player' && m.victim.player === p)),
     )
-  for (const h of hits) {
-    if (h.change >= 0 || h.newHealth != null || h.targetEntity?.kind !== 'player') continue
-    const p = h.targetEntity.player
-    if (!zeroedAt.get(p)?.some((t) => Math.abs(t - h.t) <= LETHAL_GEAR_MS) || fell(p, h.t)) continue
+  return untoldDeaths(lethal, zeroedAt, fell).map(({ hit: h, victim: p }) => {
     const byName = h.causerEntity?.kind === 'mob' ? '@' : h.causerEntity?.kind === 'player' ? h.causerEntity.player.name : ''
-    out.push({
+    return {
       t: h.t,
-      type: 'death',
+      type: 'death' as const,
       victim: h.targetEntity,
       victimName: p.name,
       ...killerOf(h.targetEntity, h.causerEntity, byName, p.name),
-    })
-  }
-  return out
+    }
+  })
 }
 
 /**
@@ -1355,6 +1357,18 @@ export function isPlayerCast(c: Cast): boolean {
   return c.kind === 'spell' && c.spellInfo != null && (c.seq == null || c.seq > 0) && !RESPAWN_CAST.test(c.spellInfo.name)
 }
 
+/** Mounting, dismounting and a mount's own casts (a battle mount's MOUNTSPELL_ too): no skill of the weapon or gear. */
+export const MOUNT_CAST = /MOUNT/
+
+/**
+ * A skill the player used: a cast of theirs (isPlayerCast) that is not the mount (MOUNT_CAST). Two questions, two
+ * tests: "did they act" (presence, in the fight, back after a death, free of a CC) counts mounting, a press of
+ * theirs (isPlayerCast); "did they use a skill" (a ride ends, "usou X" before dying) does not (this).
+ */
+export function isSkillUse(c: Cast): boolean {
+  return isPlayerCast(c) && !MOUNT_CAST.test((c.spellInfo as Spell).name)
+}
+
 /**
  * When a player who died at `deathT` was back in the fight: their character seen again (respawned, or into a
  * recorder's view with a new object) or a skill of theirs (not the respawn's own casts, nor a cast's repeat:
@@ -1402,14 +1416,8 @@ export function kitSkills(p: Pick<Player, 'castSkills'>, loadout: readonly numbe
   return skills
 }
 
-/**
- * An equipment update of gear worn: one with a weapon. A dead player's update comes zeroed (real session, 2026-11-29),
- * sometimes all but the mount (2026-12-18 audit: an enemy's gauntlets read "Manoplas → nada" and the weapon was lost):
- * never a swap, never their gear.
- */
-export function wornGear(equipment: readonly number[]): boolean {
-  return (equipment[0] ?? 0) > 0
-}
+// wornGear (an update of gear worn, never a dead player's zeroed one): @ang/albion deaths.ts
+export { wornGear }
 
 /** Equipment slots that give a job: main hand, off hand, helmet, armor, boots, cape. */
 const ROLE_GEAR = [0, 1, 2, 3, 4, 6]

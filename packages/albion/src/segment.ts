@@ -118,6 +118,14 @@ export interface SegmentBuilderOptions {
 export const STATE_TYPES: ReadonlySet<string> = new Set(['join', 'cluster', 'gameServer', 'party', 'character', 'equipment', 'mounted'])
 
 /**
+ * Events that tell how things stand, not that anything happened: the state above (carried at the top of a
+ * piece) plus a clock sample, someone out of sight and a mob met. The game sends them on joining a map or
+ * meeting someone, so a fight's start never counts them (analysis merge.ts Battle.start). Built from
+ * STATE_TYPES so a new carried type is a state event here too (2026-12-28 audit: "Fase 1 aos 10:39").
+ */
+export const STATE_EVENT_TYPES: ReadonlySet<string> = new Set([...STATE_TYPES, 'timeSync', 'leave', 'mob'])
+
+/**
  * The latest state from the events before `before` (in time order): the recorder's own join, the map, and
  * who each object still in view is, its gear and mount. A stretch cut from inside a map (a piece, a sent
  * fight's part) starts with it, so the analysis can name the players and find the recorder itself.

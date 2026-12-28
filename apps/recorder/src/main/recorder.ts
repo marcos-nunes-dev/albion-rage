@@ -516,7 +516,9 @@ function slice(segment: RecordingSegment, from: number, to: number): RecordingSe
   return {
     meta: {
       ...segment.meta,
-      start: (all[0] as { ts: number }).ts,
+      // its own first event, never the state carried from before the window: that state can be minutes older
+      // and recordings.start_at (the worker's fight windows) would claim time the part never covered
+      start: (events[0] as { ts: number }).ts,
       end: (events.at(-1) as { ts: number }).ts,
       stats: { ...segment.meta.stats, events: all.length },
     },

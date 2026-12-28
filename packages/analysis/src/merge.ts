@@ -6,17 +6,15 @@
 // two occurrences from the SAME recorder are always distinct (a spell can really hit twice). So the
 // merged multiplicity of a key is the max over recorders, not the sum.
 
-import { type AlbionEvent, LIGHT_EVENT_TYPES, median, type RecordingSegment } from '@ang/albion'
+import { type AlbionEvent, FALL_TOLERANCE_MS, LIGHT_EVENT_TYPES, median, type RecordingSegment, STATE_EVENT_TYPES } from '@ang/albion'
 import { firstAt } from './util'
 
 /** Ticks a recorder estimated from its own clock can drift by the network jitter. */
 const ESTIMATED_TOLERANCE_MS = 250
-/**
- * Deaths, kills and knockdowns carry no server tick: theirs comes from the recorder's clock, off by its
- * latency at that moment (a lag spike in a ZvZ is well over 250 ms). A player cannot fall twice this
- * close together, so the same fall seen by two recorders is matched within it.
- */
-export const FALL_TOLERANCE_MS = 4000
+
+// the same fall seen by two recorders is matched within FALL_TOLERANCE_MS (@ang/albion deaths.ts)
+export { FALL_TOLERANCE_MS }
+
 const FALLS = new Set<AlbionEvent['type']>(['death', 'kill', 'knockdown'])
 /**
  * A cast with a server sequence number (CastHit/CastSpell…, seq > 0) is unique per caster for far longer
@@ -61,24 +59,6 @@ export interface BattleRecorder {
    */
   light?: boolean
 }
-
-/**
- * Events that tell how things stand, not that anything happened: the map and server, who is who and their gear,
- * a mount, a mob, a party, a clock sample, someone out of sight. The game sends them on joining a map or meeting
- * someone, and the app's file carries them over at the top of a fight it sends (Battle.start skips them).
- */
-export const STATE_EVENT_TYPES: ReadonlySet<string> = new Set([
-  'join',
-  'cluster',
-  'gameServer',
-  'timeSync',
-  'party',
-  'character',
-  'equipment',
-  'leave',
-  'mob',
-  'mounted',
-])
 
 /** A light copy of a recording (the app's, or the worker's over its budget): only the types it keeps. */
 export const isLightSegment = (s: RecordingSegment): boolean =>

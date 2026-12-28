@@ -5,7 +5,7 @@
 import { type Span, subtract } from './presence'
 import { between, firstAt } from './util'
 import { BATTLE_MOUNT, type PlayerRole, playerRole } from './weapon-roles'
-import { type BattleMountCast, type Cast, isPlayerCast, type Player, type World } from './world'
+import { type BattleMountCast, type Cast, isPlayerCast, isSkillUse, MOUNT_CAST, type Player, type World } from './world'
 
 const rideCache = new WeakMap<World, Map<string, [number, number][]>>()
 
@@ -36,7 +36,7 @@ function rideSpans(world: World, name: string): [number, number][] {
   skillFrom[casts.length] = casts.length
   for (let j = casts.length - 1; j >= 0; j--) {
     const c = casts[j] as Cast
-    skillFrom[j] = isPlayerCast(c) && !/MOUNT/.test(c.spellInfo?.name ?? '') ? j : (skillFrom[j + 1] as number)
+    skillFrom[j] = isSkillUse(c) ? j : (skillFrom[j + 1] as number)
   }
   for (let i = 0; i < list.length; i++) {
     const m = list[i] as { t: number; mounted: boolean }
@@ -179,7 +179,7 @@ export function battleMountWork(world: World, name: string): { mount: string; us
 }
 
 /** Casts that are no skill of the weapon or gear: mounting, passives, potions, food, stacks. */
-const NOT_A_SKILL = /MOUNT|^PASSIVE_|^POTION_|^FOOD_|_STACKS?$/
+const NOT_A_SKILL = new RegExp(`${MOUNT_CAST.source}|^PASSIVE_|^POTION_|^FOOD_|_STACKS?$`)
 
 /**
  * The job a player did in this fight, one source for the page, the comps, the averages and the style: the battle

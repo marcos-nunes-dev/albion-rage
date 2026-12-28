@@ -331,8 +331,11 @@ export const newScanCache = (): ScanCache => ({ files: new Map(), runs: new Map(
 
 const SCAN_CACHE = newScanCache()
 
-/** The disk copy's format: a new one starts empty (every file read once again). */
-const CACHE_VERSION = 1
+/**
+ * The disk copy's format: a new one starts empty (every file read once again). 2: digests count the deaths no Died
+ * told (@ang/albion untoldDeaths), so a fight recorded by one who died is listed with its deaths.
+ */
+const CACHE_VERSION = 2
 /** One small file per recording (its digest): a new recording never rewrites the others. */
 const cacheEntry = (dir: string, file: string) => join(dir, `${createHash('sha1').update(file).digest('hex').slice(0, 20)}.json`)
 

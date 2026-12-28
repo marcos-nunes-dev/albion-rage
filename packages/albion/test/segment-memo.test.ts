@@ -1,6 +1,15 @@
 import type { GameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { type AlbionEvent, confirmedCluster, type RecordingSegment, SegmentBuilder, serializedChunks, serializeSegment } from '../src'
+import {
+  type AlbionEvent,
+  confirmedCluster,
+  type RecordingSegment,
+  SegmentBuilder,
+  STATE_EVENT_TYPES,
+  STATE_TYPES,
+  serializedChunks,
+  serializeSegment,
+} from '../src'
 
 const gd = { version: 'test' } as unknown as GameData
 const counters = { retransmissions: 3, fragmentsDropped: 0, decodeErrors: 0 }
@@ -84,5 +93,12 @@ describe('serialized in pieces', () => {
     const whole = serializeSegment(segment)
     for (const lines of [1, 7, 26, 27, 2000]) expect([...serializedChunks(segment, lines)].join('')).toBe(whole)
     expect([...serializedChunks(segment, 7)]).toHaveLength(4)
+  })
+})
+
+describe('state events', () => {
+  it('every type carried at the top of a piece is a state event, so no fight starts at it', () => {
+    for (const type of STATE_TYPES) expect(STATE_EVENT_TYPES.has(type)).toBe(true)
+    for (const type of ['timeSync', 'leave', 'mob']) expect(STATE_EVENT_TYPES.has(type)).toBe(true)
   })
 })

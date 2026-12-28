@@ -21,6 +21,7 @@ import {
   dropSpells,
   isDropSpell,
   isOwnDropCast,
+  isPlayerCast,
   markPlayers,
   type Player,
   parentCasts,
@@ -383,7 +384,7 @@ export function evaluateAttack(
         (c) =>
           c.t >= burst.start - EARLY_CAST_MS &&
           c.t <= lateEnd &&
-          (c.seq == null || c.seq > 0) &&
+          isPlayerCast(c) &&
           c.spellInfo != null &&
           c.spellInfo.name !== transformOnly &&
           // a bomber's form skill is judged in the drop it joined (bursts), never again in a neighbour's
@@ -1217,7 +1218,7 @@ function missedW(p: Player, burst: Burst, opened: number, world: World, gd: Game
       return pos != null && distance(pos, aim) <= VIEW_METERS
     })
   for (const c of world.spellsByPlayer.get(p.name) ?? []) {
-    if (c.t < from || c.t > to || c.kind !== 'spell' || (c.seq != null && c.seq <= 0) || !c.spellInfo || !c.target) continue
+    if (c.t < from || c.t > to || !isPlayerCast(c) || !c.spellInfo || !c.target) continue
     if (loadoutRoot(gd, p, c.spellInfo.name) !== w || !damages(world, w) || !seen(c.t, c.target)) continue
     const use = { player: p, castT: c.t, spell: w } as MajorAction
     if (victimsOf(use, world).victims.size) continue

@@ -7,7 +7,7 @@ import { FREE_MIN_MS } from '../control'
 import { EDGE_SLACK_MS, READY_SLACK_MS, readyBounds, stageRecast, stageRoot } from '../cooldown'
 import { merge, type Span } from '../presence'
 import { anyBetween, formOwner, inFamily } from '../util'
-import type { Cast, Player, World } from '../world'
+import { type Cast, isPlayerCast, type Player, type World } from '../world'
 import { inside } from './spans'
 import type { SlotBreakdown } from './types'
 
@@ -130,7 +130,7 @@ function cooldownUses(gd: GameData, spell: string, index: number, casts: Cast[])
   return casts.filter(
     (c) =>
       c.spellInfo != null &&
-      (c.seq == null || c.seq > 0) &&
+      isPlayerCast(c) &&
       (c.spell === index ||
         (c.spellInfo.name !== root && stageRoot(c.spellInfo.name) === root) ||
         (transform && c.spellInfo.recast > 0 && formOwner(c.spellInfo.name) === spell)),

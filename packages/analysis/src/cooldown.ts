@@ -12,7 +12,17 @@ import type { GameData, Spell } from '@ang/game-data'
 import { SLOTS, type SlotName } from './comp'
 import { covered } from './presence'
 import { between, firstAt, formOwner, lowerBound } from './util'
-import { type Cast, type CooldownBoost, dropSpells, type HasteSpan, isOwnDropCast, type Player, type World, wornGear } from './world'
+import {
+  type Cast,
+  type CooldownBoost,
+  dropSpells,
+  type HasteSpan,
+  isOwnDropCast,
+  isPlayerCast,
+  type Player,
+  type World,
+  wornGear,
+} from './world'
 
 /** Largest cooldown reduction we assume a player can have (items + food). */
 export const MAX_COOLDOWN_REDUCTION = 0.15
@@ -163,7 +173,7 @@ export function cooldownAt(
   let lastForm: Cast | null = null
   for (const c of casts) {
     if (c.t >= t - 50) break
-    if (!c.spellInfo || (c.seq != null && c.seq <= 0) || !isOwnDropCast(c.spellInfo, drop, gd)) continue
+    if (!isPlayerCast(c) || !c.spellInfo || !isOwnDropCast(c.spellInfo, drop, gd)) continue
     // a multi-stage skill's first stage often has no recast of its own: the skill's counts (stageRecast)
     if (stageRecast(gd, c.spellInfo).recast <= 0) continue
     if (transform && formOwner(c.spellInfo.name) === transform) lastForm = c
@@ -489,7 +499,7 @@ function recastSeen(p: Player, use: Cast, spell: Spell, slot: number, world: Wor
   const app = p.recorder != null
   const recastMs = spell.recast * 1000
   const byKind = new Map<string, RecastSeen>()
-  const uses = (world.spellsByPlayer.get(p.name) ?? []).filter((c) => c.spell === use.spell && (c.seq == null || c.seq > 0))
+  const uses = (world.spellsByPlayer.get(p.name) ?? []).filter((c) => c.spell === use.spell && isPlayerCast(c))
   for (let i = 1; i < uses.length; i++) {
     const a = uses[i - 1] as Cast
     const b = uses[i] as Cast

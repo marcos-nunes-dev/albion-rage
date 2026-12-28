@@ -9,7 +9,7 @@ import { type CooldownInfo, cooldownAt, describeCooldown, EDGE_SLACK_MS } from '
 import { positions, trackPositionAt } from '../enemy-attack'
 import { actedBetween, covered, deadAt, deadSpans } from '../presence'
 import { between } from '../util'
-import { type Cast, dropSpells, isOwnDropCast, isPlayerCast, type Player, type World } from '../world'
+import { type Cast, dropSpells, isOwnDropCast, isPlayerCast, isSkillUse, type Player, type World } from '../world'
 
 export { EDGE_SLACK_MS }
 
@@ -424,8 +424,7 @@ const OUT_KINDS = new Set(['death', 'knockdown'])
 function usedBefore(p: Player, drop: ReturnType<typeof dropSpells>, from: number, to: number, world: World, gd: GameData): string {
   const names = new Set<string>()
   for (const c of world.spellsByPlayer.get(p.name) ?? []) {
-    if (c.t < from || c.t > to || !isPlayerCast(c) || !c.spellInfo || isOwnDropCast(c.spellInfo, drop, gd)) continue
-    if (/MOUNT/.test(c.spellInfo.name)) continue
+    if (c.t < from || c.t > to || !isSkillUse(c) || !c.spellInfo || isOwnDropCast(c.spellInfo, drop, gd)) continue
     names.add(gd.spellLabel(c.spellInfo.name))
   }
   return names.size ? ` (usou ${[...names].slice(0, 2).join(', ')})` : ''

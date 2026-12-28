@@ -26,7 +26,7 @@ import { deadAt, formSpans } from '../presence'
 import { dropReach, skillReach } from '../reach'
 import { areaCenter, between, consumableUse, inFamily, loadoutRoot, maxOf, minOf, mobOnlyEffect } from '../util'
 import { weaponRole } from '../weapon-roles'
-import { armedAt, type Cast, dropSpells, isDropSpell, type Player, type World } from '../world'
+import { armedAt, type Cast, dropSpells, isDropSpell, isPlayerCast, type Player, type World } from '../world'
 import {
   cutCast,
   cutIssue,
@@ -200,7 +200,7 @@ export function evaluateDefense(
   const usesOf = (name: string): Cast[] => {
     let list = usesCache.get(name)
     if (!list) {
-      list = (world.spellsByPlayer.get(name) ?? []).filter((c) => c.seq == null || c.seq > 0)
+      list = (world.spellsByPlayer.get(name) ?? []).filter(isPlayerCast)
       usesCache.set(name, list)
     }
     return list
@@ -1379,7 +1379,7 @@ function arrivedLate(
   start: number,
 ): string {
   const later = (world.spellsByPlayer.get(p.name) ?? []).find(
-    (c) => (c.seq == null || c.seq > 0) && c.t > after && c.t <= until && c.spellInfo != null && isDropSpell(c.spellInfo, drop),
+    (c) => isPlayerCast(c) && c.t > after && c.t <= until && c.spellInfo != null && isDropSpell(c.spellInfo, drop),
   )
   return later
     ? ` · chegou e usou ${later.spellInfo ? gd.spellLabel(later.spellInfo.name) : 'a skill'} aos +${((later.t - start) / 1000).toFixed(1)}s`

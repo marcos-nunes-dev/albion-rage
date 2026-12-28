@@ -8,7 +8,7 @@ import { createReadStream } from 'node:fs'
 import { pipeline } from 'node:stream/promises'
 import { StringDecoder } from 'node:string_decoder'
 import { createGunzip } from 'node:zlib'
-import { type AlbionEvent, type SegmentMeta, segmentMeta } from '@ang/albion'
+import { type AlbionEvent, FALL_TOLERANCE_MS, isLethalHit, type SegmentMeta, segmentMeta, untoldDeaths, wornGear } from '@ang/albion'
 
 export type Player = { name: string; guild: string; alliance: string }
 
@@ -41,7 +41,7 @@ export interface SegmentDigest {
 }
 
 /** The event types a digest reads (a file's other lines are skipped unread). */
-const DIGEST_TYPES = new Set(['join', 'character', 'health', 'death', 'cluster'])
+const DIGEST_TYPES = new Set(['join', 'character', 'health', 'death', 'cluster', 'equipment'])
 
 /** Same alliance (when both have one) or same guild (when both have one): never hurt each other. */
 export function allied(a: Player, b: Player): boolean {
@@ -59,6 +59,12 @@ export class DigestBuilder {
   private last = Number.NEGATIVE_INFINITY
   private cluster: string | null = null
   private recorder: string | null = null
+  /**
+   * A death with no Died (@ang/albion untoldDeaths, the analysis' own rule): the recorder gets no Died after its
+   * own death. Only what it needs: lethal hits on players and when a player's gear came zeroed (both rare).
+   */
+  private readonly lethal: { t: number; victim: string; target: Player; killer: Player | null }[] = []
+  private readonly zeroedAt = new Map<string, number[]>()
   /** Events added (the map being recorded's saves compare it). */
   events = 0
 
@@ -79,7 +85,14 @@ export class DigestBuilder {
         this.recorder = e.name
         this.cluster ??= e.cluster ?? null
       }
+    } else if (e.type === 'equipment') {
+      const p = this.byId.get(e.objectId)
+      if (p && !wornGear(e.equipment)) this.zeroedAt.set(p.name, [...(this.zeroedAt.get(p.name) ?? []), e.ts])
     } else if (e.type === 'health' && e.change < 0) {
+      if (isLethalHit(e)) {
+        const target = this.byId.get(e.target)
+        if (target) this.lethal.push({ t: e.ts, victim: target.name, target, killer: this.byId.get(e.causer) ?? null })
+      }
       const a = this.byId.get(e.causer)
       const b = this.byId.get(e.target)
       if (!a || !b || a.name === b.name || allied(a, b)) return
@@ -101,6 +114,20 @@ export class DigestBuilder {
     }
   }
 
+  /** The deaths no Died told, as points (never one a Died of the same player near it already has). */
+  private untold(): Point[] {
+    const told = (h: { t: number; victim: string }) =>
+      this.points.some((p) => p.death?.victim === h.victim && Math.abs(p.t - h.t) <= FALL_TOLERANCE_MS)
+    return untoldDeaths(this.lethal, this.zeroedAt, told).map(({ t, target, killer }) => {
+      const by = killer && killer.name !== target.name ? killer : null
+      return {
+        t,
+        names: [target.name, ...(by ? [by.name] : [])],
+        death: { victim: target.name, killer: by?.name ?? '', victimGuild: target.guild, killerGuild: by?.guild ?? '' },
+      }
+    })
+  }
+
   /** The digest so far; a written segment's meta (its map, its recorder, its times) wins over what was seen. */
   result(meta?: Pick<SegmentMeta, 'start' | 'end' | 'cluster' | 'recorder' | 'pieceStart'>): SegmentDigest {
     const pieceStart = meta ? (meta.pieceStart ?? null) : this.pieceStart
@@ -111,7 +138,7 @@ export class DigestBuilder {
       cluster: meta ? meta.cluster : this.cluster,
       recorder: meta ? (meta.recorder?.name ?? null) : this.recorder,
       players: [...this.players.values()],
-      points: [...this.points].sort((a, b) => a.t - b.t),
+      points: [...this.points, ...this.untold()].sort((a, b) => a.t - b.t),
     }
   }
 }

@@ -1,6 +1,7 @@
 export * from './capture'
 export * from './clock'
 export * from './codec'
+export * from './deaths'
 export * from './decode'
 export * from './events'
 export * from './layouts'
