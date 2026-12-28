@@ -25,15 +25,17 @@ describe('a sent fight uploaded in parts', () => {
   })
 
   it('a later part starts with who is still on screen and the recorder itself', () => {
-    const [, second] = sessionParts(segment, { from: 0, to: null })[1] as [number, RecordingSegment]
+    const [, second] = sessionParts(segment, { from: 0, to: null })[1] as [number, RecordingSegment, number]
     expect(second.events.slice(0, 2).map((e) => e.type)).toEqual(['join', 'character'])
     expect(second.events[2]?.ts).toBe(10 * MIN)
   })
 
-  it("a part's start is its own first event, never the older state it carries (recordings.start_at)", () => {
-    const [, second] = sessionParts(segment, { from: 0, to: null })[1] as [number, RecordingSegment]
+  it('the file starts at the state it carries (the worker rejects events before meta.start); its own start goes to start_at', () => {
+    const [, second, ownStart] = sessionParts(segment, { from: 0, to: null })[1] as [number, RecordingSegment, number]
     expect(second.events[0]?.ts).toBe(1 * MIN)
-    expect(second.meta.start).toBe(10 * MIN)
+    expect(second.meta.start).toBe(1 * MIN)
+    expect(second.events.every((e) => e.ts >= second.meta.start && e.ts <= second.meta.end)).toBe(true)
+    expect(ownStart).toBe(10 * MIN)
   })
 
   it('only inside the window', () => {

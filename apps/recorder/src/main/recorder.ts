@@ -454,7 +454,7 @@ export async function writeSessionParts(
 ): Promise<string[]> {
   const files: string[] = []
   const w = o.window
-  for (const [k, part] of sessionParts(segment, w)) {
+  for (const [k, part, ownStart] of sessionParts(segment, w)) {
     const partFile = join(o.folder, `${o.base}.sessao-${w.id.slice(0, 8)}-${w.from}.p${k}.ndjson.gz`)
     const previous = readPending(partFile)
     const last = part.meta.end
@@ -469,7 +469,9 @@ export async function writeSessionParts(
       sessionId: w.id,
       server: part.meta.server,
       cluster: part.meta.cluster,
-      start: part.meta.start,
+      // recordings.start_at: the part's own first event, never the state carried from before its window (that
+      // state can be minutes older, and the worker's fight windows would claim time the part never covered)
+      start: ownStart,
       end: part.meta.end,
       meta: {
         events: part.events.length,
@@ -490,15 +492,18 @@ export async function writeSessionParts(
   return files
 }
 
-export function sessionParts(segment: RecordingSegment, w: { from: number; to: number | null }): [number, RecordingSegment][] {
+/** [k, part, its own first event's time] for each PART_MS of the window (the part also carries older state). */
+export function sessionParts(segment: RecordingSegment, w: { from: number; to: number | null }): [number, RecordingSegment, number][] {
   const until = w.to ?? Number.POSITIVE_INFINITY
   const first = segment.events[0]?.ts
   const last = segment.events.at(-1)?.ts
   if (first == null || last == null || last < w.from || first >= until) return []
-  const out: [number, RecordingSegment][] = []
+  const out: [number, RecordingSegment, number][] = []
   for (let k = Math.max(0, Math.floor((first - w.from) / PART_MS)); w.from + k * PART_MS <= Math.min(last, until); k++) {
-    const part = slice(segment, w.from + k * PART_MS, Math.min(w.from + (k + 1) * PART_MS, until))
-    if (part) out.push([k, part])
+    const from = w.from + k * PART_MS
+    const part = slice(segment, from, Math.min(w.from + (k + 1) * PART_MS, until))
+    const own = part?.events.find((e) => e.ts >= from)
+    if (part && own) out.push([k, part, own.ts])
   }
   return out
 }
@@ -516,9 +521,9 @@ function slice(segment: RecordingSegment, from: number, to: number): RecordingSe
   return {
     meta: {
       ...segment.meta,
-      // its own first event, never the state carried from before the window: that state can be minutes older
-      // and recordings.start_at (the worker's fight windows) would claim time the part never covered
-      start: (events[0] as { ts: number }).ts,
+      // the state carried from before the window is in the file, so the file starts there: parseSegment (the
+      // worker) rejects any event before meta.start. The part's own start (recordings.start_at) is sessionParts'
+      start: (all[0] as { ts: number }).ts,
       end: (events.at(-1) as { ts: number }).ts,
       stats: { ...segment.meta.stats, events: all.length },
     },
