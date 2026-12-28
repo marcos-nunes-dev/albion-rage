@@ -103,7 +103,7 @@ export function ccSource(gd: GameData, spell: string): string | null {
  * - a cleanse on them ends it;
  * - a CC that stops casting (NO_CAST_CC, a channel dragging them) ends at the player's own skill (consumables and
  *   mounting excepted), a press landing with the hit (OWN_CAST_SLACK_MS) proving nothing; a rooted player casts, but
- *   moves only when the root is over: a root ends at their own movement skill (spellReach dash).
+ *   moves only when the root is over: a root ends at the game's forced movement of them by their own skill.
  * `own` / `cleanses`: the target's casts and the cleanses on them when the caller has them (else read from the world).
  * Excusing one of ours reads it (controlOf); crediting our CC on them (metrics ccHolds) too. The drop's chain of CC
  * (attack.ts ccHoldOf) keeps the game's seconds: it excuses the next CC of ours, so it takes the generous reading.
@@ -171,13 +171,20 @@ export function ccEnd(
       : [])
   const next = clean[firstAt(clean, after)]
   if (next && next.t < end) end = next.t
-  // a root ends at the player's own movement skill (a dash, a leap, a blink: the engine refuses it rooted), the same proof
-  // as a cast under a stun (2026-12-28 review of A-28-6: a root read 2,56 s on a player who dashed 0,9 s in)
+  // a root ends when the player moved themselves (the engine refuses a dash or a leap rooted): the game's forced movement
+  // of them by their own skill (a dash, a charge, a cleansing dash), the same proof as a cast under a stun. Never
+  // spellReach's dash (a Geyser's 11 m is its cast range, no move) nor the movement's planned end; a blink sends no
+  // movement, so it proves nothing (2026-12-28 review of A-28-6: a root read 2,56 s on a player who dashed 0,9 s in)
   if (kind === 'root') {
-    const moves = (own ?? world?.spellsByPlayer?.get(name) ?? []).filter(
-      (c) => acting(c) && (gd.spellReach((c.spellInfo as { name: string }).name)?.dash ?? 0) > 0,
-    )
-    const moved = moves[firstAt(moves, hit.t + OWN_CAST_SLACK_MS)]
+    const moved = world
+      ? between(world.pushes ?? [], hit.t + OWN_CAST_SLACK_MS, end).find(
+          (x) =>
+            x.movedEntity?.kind === 'player' &&
+            x.movedEntity.player.name === name &&
+            x.casterEntity?.kind === 'player' &&
+            x.casterEntity.player.name === name,
+        )
+      : undefined
     if (moved && moved.t < end) end = moved.t
     return end
   }

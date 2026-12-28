@@ -81,6 +81,9 @@ const PERSONAL_CC_OK_MS = 1000
 const PERSONAL_BURST_OK_MS = 1500
 /** cleanseHold's `short`: the group held, each one freed before FREE_MIN_MS went by (the time read from it, never typed). */
 const CLEANSE_SHORT = `o CC deles soltou os aliados em menos de ${(FREE_MIN_MS / 1000).toFixed(1).replace('.', ',')} s (acabou, ou outro limpou antes): não dava tempo de limpar`
+/** cleanseHold's `onlyHeld`: of the group held in their reach, one ally only stayed held FREE_MIN_MS. */
+const cleanseOnlyHeld = (name: string) =>
+  `só ${name} ficou preso ${(FREE_MIN_MS / 1000).toFixed(1).replace('.', ',')} s+ ao alcance dele; o resto soltou antes (acabou, ou outro limpou)`
 /** A personal defensive's reason was only a CC on them that let go before FREE_MIN_MS (heldLong): said so. */
 const SELF_SHORT = `o CC deles nele soltou em menos de ${(FREE_MIN_MS / 1000).toFixed(1).replace('.', ',')} s (acabou, ou outro limpou antes): nada a responder; segurar para o próximo estava certo`
 /** Their CC landing this long after their engage ended is still its own (a hit a beat after its last skill). */
@@ -400,7 +403,7 @@ export function evaluateDefense(
     ccs: readonly Cast[],
     who: string,
     near: (name: string, t: number) => boolean,
-  ): { owed: boolean; short: boolean } => {
+  ): { owed: boolean; short: boolean; onlyHeld: string | null } => {
     const spans = new Map<string, [number, number][]>()
     for (const c of ccs) {
       if (inOwnDrop(who, c.t)) continue
@@ -412,11 +415,18 @@ export function evaluateDefense(
     }
     // each one's longest chain of holds (control.ts chainSpans)
     const longest = (list: [number, number][]): number => Math.max(0, ...chainSpans(list).map(([a, b]) => b - a))
-    const others = [...spans].filter(([name]) => name !== who).map(([, list]) => longest(list))
+    const others = [...spans].filter(([name]) => name !== who).map(([name, list]) => [name, longest(list)] as const)
     const self = spans.get(who)
-    const held = others.filter((ms) => ms >= FREE_MIN_MS).length
-    const owed = held >= 2 || (self != null && longest(self) >= FREE_MIN_MS && held >= 1)
-    return { owed, short: !owed && (others.length >= 2 || (self != null && others.length >= 1)) }
+    const held = others.filter(([, ms]) => ms >= FREE_MIN_MS)
+    const owed = held.length >= 2 || (self != null && longest(self) >= FREE_MIN_MS && held.length >= 1)
+    const group = others.length >= 2 || (self != null && others.length >= 1)
+    return {
+      owed,
+      // every ally in reach freed sooner; one of them held FREE_MIN_MS: that one's, named (albion-expert review of f454 #4:
+      // "soltou os aliados em menos de 1,5 s" with JoabeNV held 1,9 s)
+      short: !owed && group && held.length === 0,
+      onlyHeld: !owed && others.length >= 2 && held.length === 1 ? (held[0] as readonly [string, number])[0] : null,
+    }
   }
   const cleanseOwed = (ccs: readonly Cast[], who: string, near: (name: string, t: number) => boolean): boolean =>
     cleanseHold(ccs, who, near).owed
@@ -1126,10 +1136,12 @@ export function evaluateDefense(
                 : role.answersCc
                   ? hold?.short
                     ? CLEANSE_SHORT
-                    : cleansable.some((c) => heldNear((c.targetEntity as { player: Player }).player.name, c.t))
-                      ? // one held (an ally, or the cleanser a moment): that player's, no call for the cleanse (Marcos, 2026-12-23)
-                        'o CC deles não pegou o grupo (2+ presos ao alcance dele): segurar para o próximo estava certo'
-                      : 'nenhum CC deles que a limpeza tira em aliado ao alcance dele: segurar para o próximo estava certo'
+                    : hold?.onlyHeld
+                      ? cleanseOnlyHeld(hold.onlyHeld)
+                      : cleansable.some((c) => heldNear((c.targetEntity as { player: Player }).player.name, c.t))
+                        ? // one held (an ally, or the cleanser a moment): that player's, no call for the cleanse (Marcos, 2026-12-23)
+                          'o CC deles não pegou o grupo (2+ presos ao alcance dele): segurar para o próximo estava certo'
+                        : 'nenhum CC deles que a limpeza tira em aliado ao alcance dele: segurar para o próximo estava certo'
                   : danger
                     ? // someone got low, but alone and away from him: that is the victim's position, not a call for a
                       // group defensive (Marcos, 2026-12-21)

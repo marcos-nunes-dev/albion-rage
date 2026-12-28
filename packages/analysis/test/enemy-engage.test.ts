@@ -1441,7 +1441,12 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
         ])?.status,
       ).toBe('calm')
       // one of the two held on: one ally held is that ally's
-      expect(run(two, [], null, [['a1', 200]])?.status).toBe('calm')
+      // …and the text says so, never "soltou os aliados em menos de 1,5 s" (albion-expert review of f454 #4)
+      const one = run(two, [], null, [['a1', 200]])
+      expect([one?.status, one?.issues[0]]).toEqual([
+        'calm',
+        'só a2 ficou preso 1,5 s+ ao alcance dele; o resto soltou antes (acabou, ou outro limpou)',
+      ])
     })
 
     it("their CC 1,5 s after their engage ended is not this engage's: no cleanse asked", () => {

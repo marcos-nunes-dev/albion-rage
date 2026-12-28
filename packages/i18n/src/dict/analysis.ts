@@ -286,6 +286,11 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     /^o CC deles soltou os aliados em menos de (\d+),(\d) s \(acabou, ou outro limpou antes\): não dava tempo de limpar$/,
     'their CC let the allies go in under $1.$2 s (it ended, or someone else cleansed first): no time to cleanse',
   ],
+  // defense.ts cleanseOnlyHeld (its time is control.ts FREE_MIN_MS)
+  [
+    /^só (.+) ficou preso (\d+),(\d) s\+ ao alcance dele; o resto soltou antes \(acabou, ou outro limpou\)$/,
+    'only $1 stayed held $2.$3 s+ in their reach; the rest got free sooner (it ended, or someone else cleansed)',
+  ],
   // defense.ts SELF_SHORT (its time is control.ts FREE_MIN_MS)
   [
     /^o CC deles nele soltou em menos de (\d+),(\d) s \(acabou, ou outro limpou antes\): nada a responder; segurar para o próximo estava certo$/,

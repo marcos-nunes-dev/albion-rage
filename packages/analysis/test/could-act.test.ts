@@ -88,22 +88,32 @@ describe('one chain, one free time (control.ts chainSpans, couldActAcross)', () 
   })
 })
 
-describe('a root ends at their own movement skill (control.ts ccEnd)', () => {
+describe('a root ends when they moved themselves (control.ts ccEnd)', () => {
   const gd = createGameData({
     codes: { events: {}, operations: {} },
-    spells: { 1: ['ROOT_X', 0, ''], 2: ['DASH_X', 0, ''], 3: ['BOLT_X', 0, ''] },
+    spells: { 1: ['ROOT_X', 0, ''], 2: ['DASH_X', 0, ''], 3: ['GEYSER_X', 0, ''] },
     items: {},
     weaponSpells: {},
     spellEffects: { ROOT_X: { t: 'unit', cc: [['root', 2.5]] } } as never,
     itemSpells: {},
-    spellReach: { DASH_X: [0, 8, 0, 0], BOLT_X: [12, 0, 0, 0] },
+    // a target circle the reach file reads as an 11 m "dash" (GEYSER): no move of its caster
+    spellReach: { DASH_X: [8, 8, 0, 0], GEYSER_X: [11, 11, 0, 0] },
     meta: { version: 'test' } as never,
   })
-  const root = { t: 1000, kind: 'hit', spellInfo: gd.spell(1), targetEntity: { kind: 'player', player: { name: 'Player1' } } } as never
-  const cast = (t: number, s: number) => ({ t, kind: 'spell', seq: 5, spellInfo: gd.spell(s) }) as never
+  const p1 = { kind: 'player', player: { name: 'Player1' } }
+  const p2 = { kind: 'player', player: { name: 'Player2' } }
+  const root = { t: 1000, kind: 'hit', spellInfo: gd.spell(1), targetEntity: p1 } as never
+  const cast = (t: number, s: number) => ({ t, kind: 'spell', seq: 5, spellInfo: gd.spell(s), casterEntity: p1 })
+  const push = (t: number, by = p1) => ({ t, movedEntity: p1, casterEntity: by, spellInfo: gd.spell(2) })
+  const endWith = (casts: unknown[], pushes: unknown[]) =>
+    ccEnd({ casts: [], pushes, spellsByPlayer: new Map([['Player1', casts]]) } as never, gd, root, 2500, 'root')
   // 2026-12-28 review of A-28-6: a root read 2,56 s on a player who dashed 0,9 s in
-  it('their dash 0,9 s in ends it; any other skill proves nothing (a rooted player casts)', () => {
-    expect(ccEnd(null, gd, root, 2500, 'root', [cast(1900, 2)], [])).toBe(1900)
-    expect(ccEnd(null, gd, root, 2500, 'root', [cast(1900, 3)], [])).toBe(3500)
+  it('the game moving them by their own skill 0,9 s in ends it', () => {
+    expect(endWith([cast(1900, 2)], [push(1900)])).toBe(1900)
+  })
+  it('a skill the reach file calls a dash but that moved nobody, a push by another, or one pressed before it landed: no', () => {
+    expect(endWith([cast(1900, 3)], [])).toBe(3500)
+    expect(endWith([], [push(1900, p2)])).toBe(3500)
+    expect(endWith([cast(1050, 2)], [push(1050)])).toBe(3500)
   })
 })
