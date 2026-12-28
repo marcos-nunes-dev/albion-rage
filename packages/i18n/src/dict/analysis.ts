@@ -286,6 +286,11 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     /^o CC deles soltou os aliados em menos de (\d+),(\d) s \(acabou, ou outro limpou antes\): não dava tempo de limpar$/,
     'their CC let the allies go in under $1.$2 s (it ended, or someone else cleansed first): no time to cleanse',
   ],
+  // defense.ts SELF_SHORT (its time is control.ts FREE_MIN_MS)
+  [
+    /^o CC deles nele soltou em menos de (\d+),(\d) s \(acabou, ou outro limpou antes\): nada a responder; segurar para o próximo estava certo$/,
+    'their CC on them let go in under $1.$2 s (it ended, or someone else cleansed first): nothing to answer; holding it for the next one was right',
+  ],
   // --- cooldowns (cooldown.ts describeCooldown)
   [/^skill em recarga: usou há (\d+)s, volta em (\d+)s$/, 'skill on cooldown: used $1s ago, back in $2s'],
   [

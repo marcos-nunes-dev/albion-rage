@@ -616,7 +616,7 @@ describe('defenders far from the engage', () => {
         },
       }).defense.roles[0]
     // A (Player1) dropped to 24%; B (Player2, the personal defensive ready) took one hit of 500 down to `bHealth`
-    const statusOf = (bSpell: number, bName: string, bHealth: number, knocked = false, ccSpell = 9) => {
+    const statusOf = (bSpell: number, bName: string, bHealth: number, knocked = false, ccSpell = 9, cleansedAfter?: number) => {
       const seen = Array.from({ length: 51 }, (_, i) => i * 1000 - 20_000)
       const b = { ...player('Player2', true, bSpell), defenseRoles: [roleOf(bName)], seen } as P
       const a = { ...player('Player1', true, 7), defenseRoles: [roleOf('IMMUNEAREA')], seen } as P
@@ -646,6 +646,15 @@ describe('defenders far from the engage', () => {
           casterEntity: { kind: 'player', player: e3 },
           targetEntity: { kind: 'player', player: b },
         })
+      // another ally's cleanse taking it off them (the game's CLEANSE_EFFECT)
+      if (cleansedAfter != null)
+        (w.casts as unknown[]).push({
+          t: 10_900 + cleansedAfter,
+          kind: 'hit',
+          spellInfo: gd.spell(18),
+          casterEntity: { kind: 'player', player: a },
+          targetEntity: { kind: 'player', player: b },
+        })
       const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
       const r = (name: string) => ev?.defense?.results.find((x) => x.player.name === name)
       return { a: r('Player1')?.status, b: r('Player2')?.status, bIssue: r('Player2')?.issues[0] }
@@ -667,6 +676,15 @@ describe('defenders far from the engage', () => {
     expect(knocked.bIssue).toMatch(/^levou o CC de e3 (.+) e não se protegeu/)
     // their Time Freeze on them (a stun in the game data) froze them invulnerable: nothing for Purity to answer (99b3e8fa)
     expect(statusOf(8, 'CASTBUBBLE', 830, true, 17).b).toBe('calm')
+    // a stun: owed when it held them FREE_MIN_MS (2 s), never when another's cleanse took it off 0,6 s in, nor in its own
+    // tick (2026-12-28 review: Purity "levou o CC e não se protegeu" for a 1 s stun cleansed at 0,67 s)
+    expect(statusOf(8, 'CASTBUBBLE', 830, true, 10).b).toBe('notUsed')
+    const freed = statusOf(8, 'CASTBUBBLE', 830, true, 10, 600)
+    expect([freed.b, freed.bIssue]).toEqual([
+      'calm',
+      'o CC deles nele soltou em menos de 1,5 s (acabou, ou outro limpou antes): nada a responder; segurar para o próximo estava certo',
+    ])
+    expect(statusOf(8, 'CASTBUBBLE', 830, true, 10, 0).b).toBe('calm')
   })
 
   it('a defender whose position nobody saw and the engage never hit is unplaced, however much of the group it caught', () => {

@@ -15,6 +15,7 @@ import {
   couldActIn,
   FREE_MIN_MS,
   freezesEnemies,
+  HOLDS_POSITION_CC,
   shownAsHit,
   unableOn,
 } from '../control'
@@ -80,6 +81,8 @@ const PERSONAL_CC_OK_MS = 1000
 const PERSONAL_BURST_OK_MS = 1500
 /** cleanseHold's `short`: the group held, each one freed before FREE_MIN_MS went by (the time read from it, never typed). */
 const CLEANSE_SHORT = `o CC deles soltou os aliados em menos de ${(FREE_MIN_MS / 1000).toFixed(1).replace('.', ',')} s (acabou, ou outro limpou antes): não dava tempo de limpar`
+/** A personal defensive's reason was only a CC on them that let go before FREE_MIN_MS (heldLong): said so. */
+const SELF_SHORT = `o CC deles nele soltou em menos de ${(FREE_MIN_MS / 1000).toFixed(1).replace('.', ',')} s (acabou, ou outro limpou antes): nada a responder; segurar para o próximo estava certo`
 /** Their CC landing this long after their engage ended is still its own (a hit a beat after its last skill). */
 const CLEANSE_AFTER_END_MS = 1000
 
@@ -87,6 +90,10 @@ const CLEANSE_AFTER_END_MS = 1000
 const PERSONAL_AFTER_MS = 3000
 /** Purity answers displacement and stuns (its push and displacement immunity), never a health drop. */
 const PURITY_ANSWERS: ReadonlySet<string> = new Set(['pull', 'knockback', 'forcedmovement', 'stun'])
+/** …of them, the displacements (owed for where they left them); a stun alone, only when it held them (heldLong). */
+const PURITY_DISPLACES: ReadonlySet<string> = new Set(['pull', 'knockback', 'forcedmovement'])
+/** Their CC on one of ours this long around a hit can chain with it (the longest stun or root, and some). */
+const CC_LOOKBACK_MS = 8000
 /** [share of the health lost, within, ending under]: a burst that makes the save due. */
 const DRAGON_BURST = [0.4, 3000, 0.5] as const
 const CLERIC_BURST = [0.5, 2000, 0.4] as const
@@ -360,6 +367,26 @@ export function evaluateDefense(
     return sure != null ? Math.min(end, sure) : end
   }
   /**
+   * Their CC hit `c` on one of ours held them FREE_MIN_MS or more: the chain of their holds on them it is part of
+   * (control.ts chainSpans; each cut by any cleanse, one in its own tick too, or their own skill: heldUntil). The one
+   * reading of "a CC that held them" for a defensive answering a CC on oneself, as cleanseHold is for the group's
+   * (2026-12-28 review: a 1 s stun another's cleanse took off 0,67 s in read Purity "levou o CC e não se protegeu").
+   */
+  const heldLong = (c: Cast): boolean => {
+    const who = (c.targetEntity as { player: Player }).player.name
+    const holds = between(world.casts, c.t - CC_LOOKBACK_MS, c.t + CC_LOOKBACK_MS)
+      .filter(
+        (h) =>
+          h.kind === 'hit' &&
+          h.spellInfo != null &&
+          enemyOn(h) &&
+          (h.targetEntity as { player: Player }).player.name === who &&
+          ccOfHit(gd, h.spellInfo.name, HOLDS_POSITION_CC) != null,
+      )
+      .map((h) => [h.t, heldUntil(h)] as const)
+    return chainSpans(holds).some(([a, b]) => a <= c.t && b >= c.t && b - a >= FREE_MIN_MS)
+  }
+  /**
    * How their CC in `ccs` (cleansableCc's) held the group around the cleanser `who` (`near`: an ally in its reach then),
    * each one's holds chained (CC_CHAIN_GAP_MS) into the longest stretch held. One rule for "não usou" and for late
    * (harmBefore), and for when it is owed:
@@ -393,6 +420,19 @@ export function evaluateDefense(
   }
   const cleanseOwed = (ccs: readonly Cast[], who: string, near: (name: string, t: number) => boolean): boolean =>
     cleanseHold(ccs, who, near).owed
+  /** A stun of theirs on `who` in [from, to] that Purity would answer but let go before FREE_MIN_MS (heldLong). */
+  const shortStunOn = (who: string, from: number, to: number): boolean =>
+    between(world.casts, from, to).some(
+      (c) =>
+        c.kind === 'hit' &&
+        c.spellInfo != null &&
+        enemyOn(c) &&
+        (c.targetEntity as { player: Player }).player.name === who &&
+        gd.spellEffects(c.spellInfo.name).cc.some(([k]) => PURITY_ANSWERS.has(k)) &&
+        !freezesEnemies(c.spellInfo.name) &&
+        ccOfHit(gd, c.spellInfo.name, PURITY_DISPLACES) == null &&
+        !heldLong(c),
+    )
   /**
    * Why a personal defensive was due in [from, to] (null: it was not), per what it does (albion-expert, 2026-12-21): a
    * personal one is no "under 70%" button. Down (died, knocked down) makes any due. Purity (displacement immunity and a
@@ -416,6 +456,9 @@ export function evaluateDefense(
           gd.spellEffects(c.spellInfo.name).cc.some(([k]) => PURITY_ANSWERS.has(k)) &&
           // their Time Freeze (a stun in the game data) froze them invulnerable: nothing to answer (99b3e8fa)
           !freezesEnemies(c.spellInfo.name) &&
+          // a stun answered only when it held them (heldLong); a pull or a push is answered for where it left them,
+          // however short its airtime
+          (ccOfHit(gd, c.spellInfo.name, PURITY_DISPLACES) != null || heldLong(c)) &&
           !silenced.some((x) => x.t <= c.t && x.end > c.t) &&
           !busy(who, c.t, skill),
       )
@@ -1077,7 +1120,9 @@ export function evaluateDefense(
             spell: null,
             issues: [
               personal
-                ? 'engage fraco para ele: não caiu, não levou CC nem um burst que pedia a skill; segurar para o próximo estava certo'
+                ? inFamily(personal, 'CASTBUBBLE') && shortStunOn(p.name, landedAt + from, landedAt + to + PERSONAL_AFTER_MS)
+                  ? SELF_SHORT
+                  : 'engage fraco para ele: não caiu, não levou CC nem um burst que pedia a skill; segurar para o próximo estava certo'
                 : role.answersCc
                   ? hold?.short
                     ? CLEANSE_SHORT
