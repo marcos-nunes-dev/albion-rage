@@ -85,8 +85,8 @@ const CHAIN_SLACK_MS = 200
  * control.ts FREE_MIN_MS (whether a player could act): this one says how hard their CC hit the group, so a cleanse was due.
  */
 const CLEANSE_SELF_MS = 1500
-/** cleanseHold's `short`: the group held, each one freed before FREE_MIN_MS (1,5 s) went by. */
-const CLEANSE_SHORT = 'o CC deles soltou os aliados em menos de 1,5 s (acabou, ou outro limpou antes): não dava tempo de limpar'
+/** cleanseHold's `short`: the group held, each one freed before FREE_MIN_MS went by (the time read from it, never typed). */
+const CLEANSE_SHORT = `o CC deles soltou os aliados em menos de ${(FREE_MIN_MS / 1000).toFixed(1).replace('.', ',')} s (acabou, ou outro limpou antes): não dava tempo de limpar`
 /** Their CC landing this long after their engage ended is still its own (a hit a beat after its last skill). */
 const CLEANSE_AFTER_END_MS = 1000
 /** From when a group defensive was owed, the time it had to be used in (the window's own length, 3 s). */

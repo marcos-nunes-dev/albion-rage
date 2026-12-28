@@ -92,8 +92,6 @@ const OWN: Record<string, string> = {
     "position not seen and none of their hits on them: can't tell if they were close",
   'o CC deles não pegou o grupo (2+ presos ao alcance dele): segurar para o próximo estava certo':
     "their CC didn't catch the group (2+ held in their reach): holding it for the next one was right",
-  'o CC deles soltou os aliados em menos de 1,5 s (acabou, ou outro limpou antes): não dava tempo de limpar':
-    'their CC let the allies go in under 1.5 s (it ended, or someone else cleansed first): no time to cleanse',
   'posição não vista e nenhum acerto deles nele na janela: não dá para saber se estava perto':
     "position not seen and none of their hits on them in the window: can't tell if they were close",
   'caiu no engage e não se protegeu': "went down in the engage and didn't protect themselves",
@@ -282,6 +280,11 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     /^Chegou aos (\d+:\d\d): visto só a partir dali \((\d+)% da luta\), então dano, cura e acertos contam só dali em diante(; só drops e mortes com defensiva pronta contam como erro)?\.$/,
     (m) =>
       `Arrived at ${m[1]}: seen only from then on (${m[2]}% of the fight), so damage, healing and hits count only from then on${m[3] ? ONLY_IN_SIGHT : ''}.`,
+  ],
+  // defense.ts CLEANSE_SHORT (its time is control.ts FREE_MIN_MS)
+  [
+    /^o CC deles soltou os aliados em menos de (\d+),(\d) s \(acabou, ou outro limpou antes\): não dava tempo de limpar$/,
+    'their CC let the allies go in under $1.$2 s (it ended, or someone else cleansed first): no time to cleanse',
   ],
   // --- cooldowns (cooldown.ts describeCooldown)
   [/^skill em recarga: usou há (\d+)s, volta em (\d+)s$/, 'skill on cooldown: used $1s ago, back in $2s'],
