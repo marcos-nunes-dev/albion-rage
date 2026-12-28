@@ -2,6 +2,7 @@ import type { AlbionEvent, RecordingSegment } from '@ang/albion'
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
 import {
+  armedAt,
   BATTLE_MOUNT,
   battleMountAt,
   battleMountOf,
@@ -10,6 +11,7 @@ import {
   battleMountWork,
   buildWorld,
   deadAt,
+  defenseRolesHeld,
   dropGroup,
   fightingRole,
   healedBy,
@@ -258,6 +260,99 @@ describe('a skill copied by the Mimic', () => {
     )
     expect(w.players.get('Arcane')?.defenseRoles.map((r) => r.id)).toEqual([])
     expect(w.players.get('Mace')?.defenseRoles.map((r) => r.id)).toEqual(['guardrune'])
+  })
+
+  // 2026-12-28 audit: a Guard Rune 20.6 s after the Mimic (past MIMIC_MS) read as a job of the Arcane's
+  it('a skill the Mimic gives stays a copy past its first seconds', () => {
+    const tree = createGameData({
+      codes: { events: {}, operations: {} },
+      spells,
+      spellTree: { MIMIC_COOLDOWN: ['GUARDRUNE'] },
+      items: {},
+      weaponSpells: {},
+      spellEffects: {},
+      itemSpells: {},
+      meta: { version: 'test' } as never,
+    } as never)
+    const w = buildWorld(battle([char(2, 'Arcane', [-1, 30]), cast(1000, 2, 30), cast(21_600, 2, 31)]), tree, runeComp)
+    expect(w.players.get('Arcane')?.defenseRoles.map((r) => r.id)).toEqual([])
+  })
+
+  it('with the whole loadout known, a skill cast outside it is no job (a copy, or a skill swapped out)', () => {
+    // every skill slot known, no Mimic seen: the Guard Rune is still none of theirs
+    const w = buildWorld(battle([char(2, 'Player1', [40, 30, 41, 42, 43, 44]), cast(3000, 2, 31)]), g, runeComp)
+    expect(w.players.get('Player1')?.defenseRoles.map((r) => r.id)).toEqual([])
+  })
+})
+
+// 2026-12-28 audit: a W swapped from the cleanse (Motivating Cleanse) to the Mimic read "não usou Purificação · estava
+// pronta" three times after the swap, from the cleanse cast before it
+describe('a skill swapped out of the bar', () => {
+  const g = createGameData({
+    codes: { events: {}, operations: {} },
+    spells: {
+      30: ['MIMIC', 15, ''],
+      32: ['CLEANSESPEED2', 18, ''],
+      40: ['Q', 1, ''],
+      41: ['E', 1, ''],
+      42: ['R', 1, ''],
+      43: ['D', 1, ''],
+      44: ['F', 1, ''],
+    },
+    items: { 1: ['T8_MAIN_ARCANESTAFF', 'Arcane'] },
+    weaponSpells: {},
+    spellEffects: {},
+    itemSpells: {},
+    meta: { version: 'test' } as never,
+  } as never)
+  const cleanseComp = parseComp({
+    guilds: ['OURS'],
+    attack: { anchorRole: 'x', roles: [] },
+    defense: {
+      roles: [
+        {
+          id: 'cleanse_arcane',
+          label: 'Purificação Motivadora (limpeza)',
+          match: { spells: ['CLEANSESPEED2'] },
+          drop: { slots: [], spells: ['CLEANSESPEED2'] },
+          windowMs: [0, 3500],
+          answersCc: true,
+        },
+      ],
+    },
+  })
+  const kit = (w: number) => [40, w, 41, 42, 43, 44]
+  const me = {
+    ...at(100),
+    type: 'character',
+    objectId: 2,
+    guid: null,
+    name: 'Player1',
+    guild: 'OURS',
+    alliance: '',
+    equipment: [1],
+    loadout: kit(32),
+  }
+  const swap = { ...at(20_000), type: 'equipment', objectId: 2, equipment: [1], loadout: kit(30) }
+  const cast = (tick: number, spell: number) => ({
+    ...at(tick),
+    type: 'cast',
+    kind: 'spell',
+    caster: 2,
+    spell,
+    seq: tick,
+    target: null,
+    targetObject: null,
+  })
+
+  it('the cleanse is a job before the swap, none after it', () => {
+    const w = buildWorld(battle([me, cast(5000, 32), swap, cast(30_000, 30)] as AlbionEvent[]), g, cleanseComp)
+    const p = w.players.get('Player1') as Player
+    expect(armedAt(p, 10_000, cleanseComp, g).defenseRoles.map((r) => r.id)).toEqual(['cleanse_arcane'])
+    expect(armedAt(p, 40_000, cleanseComp, g).defenseRoles.map((r) => r.id)).toEqual([])
+    // the jobs shown: the cleanse was one while it was in the bar
+    expect(defenseRolesHeld(p, 0, 50_000, cleanseComp, g).map((r) => r.id)).toEqual(['cleanse_arcane'])
+    expect(defenseRolesHeld(p, 25_000, 50_000, cleanseComp, g).map((r) => r.id)).toEqual([])
   })
 })
 

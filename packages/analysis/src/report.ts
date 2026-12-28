@@ -271,6 +271,7 @@ function summarize(
   const at = (t: number) => new Date(t + battle.clockOffset).toISOString()
   // "visto" over the fighting (presence.ts), not the recordings' whole stay in the map
   const windows = fightWindows(world)
+  const fight = [windows[0]?.[0] ?? battle.start, windows.at(-1)?.[1] ?? battle.end] as const
   const metrics = computeMetrics(world, gd, comp.detection.coverageWindowSeconds * 1000, windows)
 
   // who fought, and the guilds that fought (FIGHTING_GUILD of their players did something): an idle
@@ -291,7 +292,7 @@ function summarize(
     (p.friendly && group?.has(p.name) === true)
   const players = [...world.players.values()]
     .filter((p) => (p.seen.length > 0 || p.recorder != null || inScore(p)) && stays(p))
-    .map((p) => playerReport(p, metrics.get(p.name), gd, world))
+    .map((p) => playerReport(p, metrics.get(p.name), gd, world, comp, fight))
     .sort((a, b) => Number(b.friendly) - Number(a.friendly) || b.metrics.damageToPlayers - a.metrics.damageToPlayers)
 
   // which bursts were drops (the same reading as the fight's style), and only those judged; then the

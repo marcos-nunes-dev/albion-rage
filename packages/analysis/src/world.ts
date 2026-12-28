@@ -49,6 +49,10 @@ export interface Player {
   /** Every gear the game sent for them, in time order (item indices per slot; a dead player's all-zero update left out). */
   gearLog: { t: number; equipment: number[]; loadout?: number[] | null }[]
   /**
+   * Skills seen cast by them, the Mimic's copies left out: the jobs of a loadout the game did not send whole (kitSkills).
+   */
+  castSkills?: string[]
+  /**
    * A recorder: the stretches its recording covers (server ticks). It sees itself only while recording: a
    * recording that ended before the fight did says nothing about what its player did after.
    */
@@ -331,6 +335,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   const castSkills = new Map<string, Set<string>>()
   /** Each player's last Mimic (the arcane staffs' W): the skill it copies is theirs for MIMIC_MS. */
   const mimicked = new Map<string, number>()
+  const mimicCopies = new Set(gd.spellParents(MIMIC_COPIES))
   const pushes: Push[] = []
   const marks: Mark[] = []
   const pendingGear = new Map<number, { t: number; equipment: number[]; loadout: number[] | null }>()
@@ -406,12 +411,15 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     setRoles(p)
   }
   const setRoles = (p: Player) => {
-    // the skills they bring: the loadout the game sent, and any skill seen cast
-    const skills = new Set([...p.loadout.filter((i) => i > 0).map((i) => gd.spell(i).name), ...(castSkills.get(p.name) ?? [])])
+    // the skills they bring with the kit they fought with (kitSkills)
+    p.castSkills = [...(castSkills.get(p.name) ?? [])]
+    const skills = kitSkills(p, p.loadout, gd)
     p.attackRole = matchRole(comp.attack.roles, p, skills)
     p.defenseRoles = comp.defense.roles.filter((r) => matches(r, p, skills))
     p.defenseRole = p.defenseRoles[0] ?? null
-    p.answers = ENEMY_ANSWERS.filter((r) => matches(r, p, skills))
+    // the enemy's answers only name what they used, never a charge: any skill of theirs seen cast counts
+    const used = new Set([...skills, ...p.castSkills])
+    p.answers = ENEMY_ANSWERS.filter((r) => matches(r, p, used))
   }
 
   // Recorders are known up front: their own character never arrives as NewCharacter.
@@ -645,8 +653,14 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
           const who = casterEntity.player
           if (spellInfo.name.startsWith(MIMIC)) mimicked.set(who.name, e.t)
           // a skill copied by the Mimic (a Guard Rune for one use) is no skill they bring: never a job of theirs
-          // (2026-12-13/14 audits: an Arcane's Mimic of a mace read "não usou Runa Guarda · estava pronta")
-          const copied = e.t - (mimicked.get(who.name) ?? Number.NEGATIVE_INFINITY) <= MIMIC_MS && !who.loadout.includes(e.spell as number)
+          // (2026-12-13/14 audits: an Arcane's Mimic of a mace read "não usou Runa Guarda · estava pronta"). Shortly after
+          // their Mimic, or any time later for a skill the Mimic can give (the ones that set off MIMIC_COOLDOWN in the
+          // game's tree): the copy keeps (2026-12-28 audit: a Guard Rune 20.6 s after the Mimic became a job)
+          const last = mimicked.get(who.name)
+          const copied =
+            last != null &&
+            !who.loadout.includes(e.spell as number) &&
+            (e.t - last <= MIMIC_MS || mimicCopies.has(spellInfo.name.split('#')[0] as string))
           const seen = castSkills.get(who.name) ?? new Set<string>()
           if (!copied) seen.add(spellInfo.name)
           castSkills.set(who.name, seen)
@@ -1319,6 +1333,23 @@ const SELF_SEQ_MS = 10_000
 const MIMIC = 'MIMIC'
 /** The arcane staffs' W copies a skill of the enemy it hits (MIMIC_MACE…), usable once within this long. */
 const MIMIC_MS = 20_000
+/** What every skill the Mimic gives sets off (spell tree): a Guard Rune, an Axe's charge… */
+const MIMIC_COPIES = 'MIMIC_COOLDOWN'
+
+/** The loadout slots of the skills a player picks: Q, W, E, armor, helmet, boots. */
+const KIT_SLOTS = [SLOTS.Q, SLOTS.W, SLOTS.E, SLOTS.armor, SLOTS.head, SLOTS.shoes]
+
+/**
+ * The skills a player brings with `loadout`: its skills, and the ones seen cast (castSkills) only when the game did not
+ * send it whole (no loadout, a slot unknown). With every slot known a skill outside it is none of theirs then: a skill
+ * swapped out earlier (2026-12-28 audit: a W swapped from the cleanse to the Mimic read "não usou Purificação, pronta"
+ * three times after), or a copy. One rule for the fight's kit (buildWorld) and the kit worn at a time (armedAt).
+ */
+export function kitSkills(p: Pick<Player, 'castSkills'>, loadout: readonly number[], gd: GameData): Set<string> {
+  const skills = new Set(loadout.filter((i) => i > 0).map((i) => gd.spell(i).name))
+  if (!KIT_SLOTS.every((slot) => (loadout[slot] ?? 0) > 0)) for (const s of p.castSkills ?? []) skills.add(s)
+  return skills
+}
 
 /**
  * An equipment update of gear worn: one with a weapon. A dead player's update comes zeroed (real session, 2026-11-29),
@@ -1341,7 +1372,8 @@ const ROLE_GEAR = [0, 1, 2, 3, 4, 6]
 export function armedAt(p: Player, t: number, comp: Comp, gd: GameData): Player {
   const log = p.gearLog
   if (!log.length) return p
-  const gear = log[Math.max(0, firstAt(log, t + 1) - 1)] as Player['gearLog'][number]
+  const k = Math.max(0, firstAt(log, t + 1) - 1)
+  const gear = log[k] as Player['gearLog'][number]
   const weapon = gear.equipment[0] ?? 0
   // a dead player's gear arrives zeroed (wornGear): what they fought with
   if (!wornGear(gear.equipment)) return p
@@ -1352,7 +1384,14 @@ export function armedAt(p: Player, t: number, comp: Comp, gd: GameData): Player 
     const at = gear.equipment[slot] ?? 0
     return at <= 0 || gd.item(at)?.base === p.equipment[slot]?.base
   })
-  const loadout = gear.loadout?.some((x) => x > 0) ? gear.loadout : null
+  // the loadout the game sent last up to t with this weapon (an update of the clothes alone comes without one)
+  const base = gd.item(weapon)?.base
+  let loadout: number[] | null = null
+  for (let i = k; i >= 0 && !loadout; i--) {
+    const g = log[i] as Player['gearLog'][number]
+    if (gd.item(g.equipment[0] ?? 0)?.base !== base) break
+    if (g.loadout?.some((x) => x > 0)) loadout = g.loadout
+  }
   const sameLoadout = !loadout || loadout.every((x, i) => x <= 0 || x === p.loadout[i])
   if (same && sameLoadout) return p
   const view: Player = {
@@ -1361,13 +1400,23 @@ export function armedAt(p: Player, t: number, comp: Comp, gd: GameData): Player 
     // the loadout the game sent with the gear, else theirs when only the clothes changed
     loadout: loadout ?? (sameWeapon ? p.loadout : []),
   }
-  const skills = new Set(view.loadout.filter((x) => x > 0).map((x) => gd.spell(x).name))
+  const skills = kitSkills(p, view.loadout, gd)
   // only the clothes changed: the weapon's job stays, and so do the jobs from a skill they were seen using (Guard Rune)
   const kept = (r: DefenseRole) => sameWeapon && r.match.spells.length > 0 && p.defenseRoles.includes(r)
   view.attackRole = p.friendly ? (sameWeapon ? p.attackRole : matchRole(comp.attack.roles, view, skills)) : null
   view.defenseRoles = p.friendly ? comp.defense.roles.filter((r) => matches(r, view, skills) || kept(r)) : []
   view.defenseRole = view.defenseRoles[0] ?? null
   return view
+}
+
+/**
+ * Every defense job the player held between `from` and `to`: the kit worn at `from` and at each change after it
+ * (armedAt), in the comp's order. The jobs shown for them: a W swapped out mid-fight was still a job for a while.
+ */
+export function defenseRolesHeld(p: Player, from: number, to: number, comp: Comp, gd: GameData): DefenseRole[] {
+  const times = [from, ...p.gearLog.filter((g) => g.t > from && g.t <= to).map((g) => g.t)]
+  const held = new Set(times.flatMap((t) => armedAt(p, t, comp, gd).defenseRoles))
+  return comp.defense.roles.filter((r) => held.has(r))
 }
 
 /** Recorder position closest in time to t (within 1.5 s), if the player has the app. */
