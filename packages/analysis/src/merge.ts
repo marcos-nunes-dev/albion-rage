@@ -16,7 +16,7 @@ const ESTIMATED_TOLERANCE_MS = 250
  * latency at that moment (a lag spike in a ZvZ is well over 250 ms). A player cannot fall twice this
  * close together, so the same fall seen by two recorders is matched within it.
  */
-const FALL_TOLERANCE_MS = 4000
+export const FALL_TOLERANCE_MS = 4000
 const FALLS = new Set<AlbionEvent['type']>(['death', 'kill', 'knockdown'])
 /**
  * A cast with a server sequence number (CastHit/CastSpell…, seq > 0) is unique per caster for far longer

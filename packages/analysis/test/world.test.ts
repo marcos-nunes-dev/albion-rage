@@ -92,6 +92,28 @@ describe('players already on screen when the recording started', () => {
   })
 })
 
+describe('a death no Died told (the recorder had died: 2026-12-28 audit)', () => {
+  const ally = { ...foe, ...at(100), objectId: 2, name: 'Ally', guild: 'OURS', equipment: [7, 0, 0], loadout: [] }
+  const lethal = (tick: number) => ({ ...hitOn(2, tick), change: -413, newHealth: null })
+  const zeroed = (tick: number) => ({ ...at(tick), type: 'equipment', objectId: 2, equipment: [0, 0, 0], loadout: [] })
+  const deaths = (events: unknown[]) => buildWorld(battle(events as AlbionEvent[]), gd, comp).marks.filter((m) => m.type === 'death')
+
+  it('is the hit that left no health with the gear zeroed: its causer killed them', () => {
+    const [d, ...rest] = deaths([foe, ally, hitOn(2, 400), lethal(500), zeroed(502)])
+    expect(rest).toHaveLength(0)
+    expect(d?.victimName).toBe('Ally')
+    expect(d?.t).toBe(500)
+    expect(d?.by?.kind === 'player' && d.by.player.name).toBe('Foe')
+  })
+
+  it('never beside its Died, nor from a lethal hit alone or zeroed gear alone', () => {
+    expect(deaths([foe, ally, lethal(500), zeroed(502), died(2, 560)])).toHaveLength(1)
+    expect(deaths([foe, ally, lethal(500)])).toHaveLength(0)
+    expect(deaths([foe, ally, zeroed(502)])).toHaveLength(0)
+    expect(deaths([foe, ally, lethal(500), zeroed(2600)])).toHaveLength(0)
+  })
+})
+
 describe('the other side recording the same fight', () => {
   const segmentOf = (recorder: string, objectId: number, events: AlbionEvent[]): RecordingSegment => ({
     meta: {

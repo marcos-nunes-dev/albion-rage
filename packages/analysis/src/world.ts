@@ -6,7 +6,7 @@ import type { CastEvent, ForcedMovementEvent, HealthEvent, Vec2 } from '@ang/alb
 import type { CooldownReset, GameData, Item, Spell } from '@ang/game-data'
 import { type AttackRole, type Comp, type DefenseRole, type Role, SLOTS } from './comp'
 import { ENEMY_ANSWERS } from './defense-catalog'
-import type { Battle, MergedEvent } from './merge'
+import { type Battle, FALL_TOLERANCE_MS, type MergedEvent } from './merge'
 import { between, firstAt, formOwner, inFamily, lowerBound, maxOf, namedAfter, useSpellTree } from './util'
 
 export const EFFECT_ORIGIN: Record<number, string> = {
@@ -338,6 +338,8 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   const mimicCopies = new Set(gd.spellParents(MIMIC_COPIES))
   const pushes: Push[] = []
   const marks: Mark[] = []
+  /** When each player's gear came zeroed (a dead player's update): with a lethal hit, a death (diedUntold). */
+  const zeroedAt = new Map<Player, number[]>()
   const pendingGear = new Map<number, { t: number; equipment: number[]; loadout: number[] | null }>()
   const boosts = new Map<string, CooldownBoost[]>()
   // each player's latest received boost per spell (a scan of their boosts per showing was quadratic)
@@ -486,8 +488,10 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
       }
       case 'equipment': {
         const entity = entities.get(e.objectId)
-        if (entity?.kind === 'player') setGear(entity.player, e.equipment, e.loadout, true, e.t)
-        else pendingGear.set(e.objectId, { t: e.t, equipment: e.equipment, loadout: e.loadout })
+        if (entity?.kind === 'player') {
+          setGear(entity.player, e.equipment, e.loadout, true, e.t)
+          if (!wornGear(e.equipment)) zeroedAt.set(entity.player, [...(zeroedAt.get(entity.player) ?? []), e.t])
+        } else pendingGear.set(e.objectId, { t: e.t, equipment: e.equipment, loadout: e.loadout })
         break
       }
       case 'mob':
@@ -734,6 +738,8 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
         break
     }
   }
+  marks.push(...diedUntold(hits, zeroedAt, marks))
+  marks.sort((a, b) => a.t - b.t)
 
   // Gear of a recorder arrives before its Join in the stream; apply what was parked for its id.
   // The game never sends a recorder its own loadout, but its key presses say which spell is in which slot.
@@ -1047,6 +1053,41 @@ const MOUNT_SLOT = 7
 
 /** A recording with no event at all for this long had stopped (a busy fight sends several per second). */
 const RECORDING_GAP_MS = 30_000
+
+/** A lethal hit and the victim's zeroed gear are one death within this (63-69 ms on real deaths). */
+const LETHAL_GEAR_MS = 1000
+
+/**
+ * Deaths no Died told. A recorder that died gets no Died for anyone after its own death, though the fight still
+ * streams in (2026-12-28 audit: a coup de grâce, the victim's gear zeroed, no Died; 18 such deaths in a week's
+ * recordings, every one after the recorder's death). A death is then the hit that left no health (newHealth null:
+ * 919 of 955 such hits on players came with their Died) with the victim's gear zeroed (a dead player's update)
+ * around it; its causer is the killer. Never where a Died or kill of that player is near, from any recorder.
+ */
+export function diedUntold(hits: readonly Hit[], zeroedAt: ReadonlyMap<Player, number[]>, told: readonly Mark[]): Mark[] {
+  const out: Mark[] = []
+  const fell = (p: Player, t: number) =>
+    [...told, ...out].some(
+      (m) =>
+        (m.type === 'death' || m.type === 'kill') &&
+        Math.abs(m.t - t) <= FALL_TOLERANCE_MS &&
+        (m.victimName === p.name || (m.victim?.kind === 'player' && m.victim.player === p)),
+    )
+  for (const h of hits) {
+    if (h.change >= 0 || h.newHealth != null || h.targetEntity?.kind !== 'player') continue
+    const p = h.targetEntity.player
+    if (!zeroedAt.get(p)?.some((t) => Math.abs(t - h.t) <= LETHAL_GEAR_MS) || fell(p, h.t)) continue
+    const byName = h.causerEntity?.kind === 'mob' ? '@' : h.causerEntity?.kind === 'player' ? h.causerEntity.player.name : ''
+    out.push({
+      t: h.t,
+      type: 'death',
+      victim: h.targetEntity,
+      victimName: p.name,
+      ...killerOf(h.targetEntity, h.causerEntity, byName, p.name),
+    })
+  }
+  return out
+}
 
 /**
  * Who downed a player, as a mark keeps it. The game names the victim as their own killer when no player did
