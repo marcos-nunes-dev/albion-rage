@@ -298,6 +298,10 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [/^talvez em recarga: um cast dele há (\d+)s não foi visto$/, 'maybe on cooldown: a cast of theirs $1s ago was not seen'],
   [/^talvez em recarga: voltou da recarga há <1s \(usou há (\d+)s\)$/, 'maybe on cooldown: came back under 1s before (used $1s ago)'],
   [
+    /^talvez em recarga: pode ter voltado há até (\d+)s, com certeza só há <1s \(usou há (\d+)s\)$/,
+    'maybe on cooldown: may have come back up to $1s before, surely only under 1s before (used $2s ago)',
+  ],
+  [
     /^talvez em recarga: voltou durante a janela, (\d+(?:\.\d+)?)s depois do início \(usou há (\d+)s\)$/,
     'maybe on cooldown: came back during the window, $1s after it opened (used $2s ago)',
   ],
@@ -757,6 +761,11 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m, tr) => `Died at ${m[1]} with ${readyList(m[2] as string, tr)} ready.`,
   ],
   [/^Morreu aos (\d+:\d+) com as defensivas em recarga\.$/, 'Died at $1 with the defensives on cooldown.'],
+  [
+    /^Morreu aos (\d+:\d+) com (.+) de volta da recarga só ([\d,]+) s antes, sem tempo de usar\.$/,
+    (m, tr) =>
+      `Died at ${m[1]} with ${readyList(m[2] as string, tr)} back from cooldown only ${num(m[3] as string)} s before, no time to use it.`,
+  ],
   [
     /^Morreu aos (\d+:\d+) fora da vista dos gravadores: sem dado das defensivas\.$/,
     "Died at $1 out of the recorders' sight: no data on the defensives.",

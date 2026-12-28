@@ -26,7 +26,7 @@ import { battleMountRides, battleMountWork, fightingRole, mountSpans, weaponTime
 import { notesOf } from './breakdown/notes'
 import { averages, compare, earlyDeaths, markHitsUnseen } from './breakdown/peers'
 import { addPresence } from './breakdown/presence-share'
-import { DEFENSIVE_KEYS, slotsOf } from './breakdown/slots'
+import { DEFENSIVE_KEYS, defensivesAtDeath, slotsOf } from './breakdown/slots'
 import { asPlayer, fightWindows, indexOf, inFightOf, inside, pressureSpans } from './breakdown/spans'
 import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, HIGH_HP, KILL_ASSIST_S, type PlayerBreakdown } from './breakdown/types'
 import { controlOf, couldAct, FREE_MIN_MS, unableOn } from './control'
@@ -261,7 +261,15 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     p.recorder != null ? [] : subtract([[start, end]], seenSpans.length ? sightSpans(world, p, [[start, end]], ctx.coverageMs) : [])
 
   // ---- per slot: uses, cooldown, the drop skill held for the call (slots.ts)
-  const { loadout, slots, busyBySlot, slotOf } = slotsOf(p, world, gd, { casts, allCasts, blind, active, minutes, sec })
+  const { loadout, slots, busyBySlot, slotOf } = slotsOf(p, world, gd, {
+    casts,
+    allCasts,
+    blind,
+    active,
+    minutes,
+    sec,
+    coverageMs: ctx.coverageMs,
+  })
 
   // ---- what the player did: hits, heals, CC, per slot and per 2 s slice
   const series = new Map<number, number[]>()
@@ -447,12 +455,17 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const deaths = dead.map(([t]) => {
     // the last moment at 70%+ health in the 20 s before: from there to the death is how fast it came
     const high = health.findLast((x) => x.t < t && x.t >= t - FALL_LOOKBACK_MS && x.share >= HIGH_HP)
+    // a defensive counts at a death when it was back (busy: readyBounds, the one "when was it ready") the reaction
+    // time of the one "could act" rule before it (control.ts FREE_MIN_MS); back later than that, it is said as such
+    // (2026-12-28 audit: "morreu com peito disponível" with the chest back 0.92 s, a second rule of 500 ms here)
+    const { ready, justBack } = defensivesAtDeath(defensiveKeys, busyBySlot, t)
     return {
       t: sec(t),
       // the death and most of the 10 s before seen by a recorder: only then is "nothing ready" a fact (out of sight,
       // busy covers the unseen stretch and every defensive reads used)
       seen: p.recorder != null || total(intersect(seenSpans, [[t - DEATH_SEEN_MS, t]])) >= DEATH_SEEN_MS * DEATH_SEEN_SHARE,
-      ready: defensiveKeys.filter((k) => busyBySlot.has(k) && !inside(busyBySlot.get(k) ?? [], t - 500)),
+      ready,
+      ...(justBack.length ? { justBack } : {}),
       // could not act in the fall, from the last high health to the death (control.ts couldAct, the drop's and the
       // defense's rule: a stun at the very end of a slow fall left time to react before it; 2026-12-25 review, one
       // rule for "could not act for CC"). A fall shorter than FREE_MIN_MS left no time whatever held them: a burst, not

@@ -92,6 +92,15 @@ describe('a death', () => {
     expect(texts(all.slow, 'bad')[0]).toContain('caiu de 70% de vida em 8 s')
   })
 
+  // back from cooldown 0.9 s before the death (2026-12-28 audit: "morreu com peito disponível", the chest back 0.92 s
+  // by the server, a 500 ms rule of its own): no time to press it, never a fault, said as such
+  it('a defensive back under a reaction time before is never "disponível"', () => {
+    const all = { late: bd({ dead: [[140, 300]], deaths: [{ t: 140, ready: [], justBack: [{ key: 'R', agoS: 0.9 }], fallS: 4.3 }] }) }
+    finishBreakdowns(all, peers())
+    expect(texts(all.late, 'bad')).toEqual([])
+    expect(texts(all.late, 'info')).toContain('Morreu aos 2:20 com peito de volta da recarga só 0,9 s antes, sem tempo de usar.')
+  })
+
   // out of every recorder's sight before it: nothing is known of the defensives (2026-12-22 audit: two deaths read
   // "com as defensivas em recarga" after the player had left the recorders' view)
   it('out of sight never says the defensives were on cooldown', () => {

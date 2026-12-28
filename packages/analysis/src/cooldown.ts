@@ -108,6 +108,11 @@ export interface CooldownInfo {
   unseenAgoMs?: number
   /** 'maybe' only because it came back this little ago (under the ready slack): "voltou da recarga há <1s". */
   backAgoMs?: number
+  /**
+   * With backAgoMs, an estimate: surely back only that little ago, but it may have been back since this long ago (the
+   * soonest the game data allows): "pode ter voltado há até Ns", never a return time it does not know.
+   */
+  mayBackAgoMs?: number
   /** Resets / cooldown-rate buffs since the last use (e.g. Assassin Hood), with how long ago. */
   boosts: { spell: string; via: 'cast' | 'received'; agoMs: number }[]
 }
@@ -182,7 +187,7 @@ export function cooldownAt(
   // a form skill is used from the transform's slot (the server's recalculations and resets are that slot's)
   const own = p.loadout.indexOf(last.spell ?? -1)
   const slot = own < 0 && last === lastForm && transform ? p.loadout.findIndex((i) => i > 0 && gd.spell(i).name === transform) : own
-  const { earliest, latest, recastMs, pinned, boosts: used } = readyBounds(p, last, slot, t, world, gd, { role })
+  const { earliest, latest, recastMs, pinned, boosts: used } = readyBounds(p, last, slot, t, world, gd, { role, coverageMs })
 
   // back by the clock, and a cast of theirs nobody saw since the last use: maybe, said as such, never "ready in -N s"
   // (2026-12-18 audit, 18 verdicts); only one inside the last recast: an older one would be back by now anyway
@@ -203,6 +208,7 @@ export function cooldownAt(
     boosts: used,
     ...(unseen != null ? { unseenAgoMs: t - unseen } : {}),
     ...(edge ? { backAgoMs: t - latest } : {}),
+    ...(edge && !pinned && t - earliest >= READY_SLACK_MS ? { mayBackAgoMs: t - earliest } : {}),
   }
 }
 
@@ -247,7 +253,16 @@ export function readyBounds(
   until: number,
   world: World,
   gd: GameData,
-  { role, spell = use.spellInfo as Spell }: { role?: Parameters<typeof dropSpells>[1]; spell?: Spell } = {},
+  {
+    role,
+    spell = use.spellInfo as Spell,
+    coverageMs,
+  }: {
+    role?: Parameters<typeof dropSpells>[1]
+    spell?: Spell
+    /** The coverage window: given, the player's own recasts seen in the fight bound the estimate (recastSeen). */
+    coverageMs?: number
+  } = {},
 ): ReadyBounds {
   const stages = stageRecast(gd, spell)
   const recastMs = stages.recast * 1000
@@ -367,7 +382,7 @@ export function readyBounds(
     }
     return done ?? Math.max(at, startAt) + left
   }
-  const latest = walk(recastMs, stageEnd, rateLatest, (left, amount, relative) =>
+  const latest0 = walk(recastMs, stageEnd, rateLatest, (left, amount, relative) =>
     Math.max(0, relative ? left * (1 - amount) : left - amount * 1000),
   )
   const early = walk(
@@ -376,6 +391,21 @@ export function readyBounds(
     rateEarliest,
     (left, amount, relative) => Math.max(0, left - (relative ? amount * recastMs : amount * 1000)),
   )
+  // the player's own recast, seen: two uses of it this far apart, with no more help between them than this use got,
+  // and it was surely back after one more such stretch (2026-12-28 audit: a Holy Fall recast every 18 s by a player
+  // without the app, read "talvez em recarga" against the game data's ~22 s, in an engage of 3 deaths). Not when the
+  // server's own reckoning is there (it is exact), nor with a slow on this use (it ran slower than any seen).
+  let latest = latest0
+  if (coverageMs != null && !updates.length && !runs.some((r) => r.value < 0)) {
+    const got = new Map<string, number>()
+    for (const x of resets) got.set(x.boost.spell, (got.get(x.boost.spell) ?? 0) + 1)
+    for (const seen of recastSeen(p, use, spell, slot, world, gd, coverageMs)) {
+      // the stretch seen had no help this use lacked: its resets all in this one's (more help on this use only brings
+      // it back sooner). A cooldown-rate buff's gain hangs on how long it ran: a stretch with one says nothing here.
+      if ([...seen.resets].some(([name, n]) => (got.get(name) ?? 0) < n)) continue
+      latest = Math.min(latest, use.t + seen.ms)
+    }
+  }
   const earliest = Math.min(early, latest)
   // what moved it: each buff that ran while it may still have been on cooldown, each reset used
   const used: CooldownInfo['boosts'] = []
@@ -390,6 +420,78 @@ export function readyBounds(
   // pinned: nothing started after the server's last recalculation (one running across it is in it)
   const pinned = lastUpdate != null && !runs.some((r) => r.possible.some(([a]) => a > lastUpdate)) && !resets.some((x) => x.t > lastUpdate)
   return { earliest, latest, recastMs, pinned, boosts: used }
+}
+
+/** One stretch between two of a player's uses of a skill, seen whole: how long, and the resets that helped it. */
+interface RecastSeen {
+  ms: number
+  /** The resets of its slot used in it, by spell, counted. */
+  resets: Map<string, number>
+}
+
+const recastsSeen = new WeakMap<World, Map<string, RecastSeen[]>>()
+
+/**
+ * A player's recasts of `spell` seen in the fight, the shortest per kind of help: each two uses of it in a row (real
+ * casts, seq > 0) with the player in sight all along (an ally's buff out of sight would be missed), no cooldown-rate
+ * change on it (a buff's gain or a slow's loss hangs on how long it ran), and no sooner than the soonest the game data
+ * allows (a doubled or cut cast is no recast). A use proves it was back, so the
+ * skill's cooldown for that player, with that help, was this long at most. Anywhere in the fight: it is the player's
+ * kit (its cooldown reduction), not a moment. Not for a multi-stage skill or a transform (their cooldown starts after
+ * the stages or follows the form). Read once per player, skill and slot.
+ */
+function recastSeen(p: Player, use: Cast, spell: Spell, slot: number, world: World, gd: GameData, coverageMs: number): RecastSeen[] {
+  // a slot unknown: its resets cannot be told apart, so what helped is not known
+  if (use.spell == null || slot < 0 || use.spellInfo?.name !== spell.name) return []
+  let known = recastsSeen.get(world)
+  if (!known) {
+    known = new Map()
+    recastsSeen.set(world, known)
+  }
+  const key = `${p.name}|${use.spell}|${slot}|${coverageMs}`
+  const cached = known.get(key)
+  if (cached) return cached
+  const out: RecastSeen[] = []
+  known.set(key, out)
+  const stages = stageRecast(gd, spell)
+  if (stages.more || stages.recast !== spell.recast || stageRoot(spell.name) !== spell.name || gd.formSeconds(spell.name) != null)
+    return out
+  const app = p.recorder != null
+  const recastMs = spell.recast * 1000
+  const byKind = new Map<string, RecastSeen>()
+  const uses = (world.spellsByPlayer.get(p.name) ?? []).filter((c) => c.spell === use.spell && (c.seq == null || c.seq > 0))
+  for (let i = 1; i < uses.length; i++) {
+    const a = uses[i - 1] as Cast
+    const b = uses[i] as Cast
+    if (b.t <= a.t || (a.seq != null && a.seq === b.seq) || !watchedThroughout(world, p, a.t, b.t, coverageMs)) continue
+    const resets = new Map<string, number>()
+    let hasted = false
+    let slowed = false
+    for (const x of boostsIn(world.boosts.get(p.name) ?? [], a.t, b.t)) {
+      if (x.reset.length && x.t > a.t && x.t <= b.t && x.reset.some(([s]) => resetApplies(s, slot)))
+        resets.set(x.spell, (resets.get(x.spell) ?? 0) + 1)
+      for (const h of x.haste)
+        if (spansIn(h.spans, a.t, b.t).some(([start, , possible]) => start < b.t && possible > a.t)) {
+          if (h.value > 0) hasted = true
+          else if (h.value < 0) slowed = true
+        }
+    }
+    if (slowed || hasted) continue
+    // never sooner than the game data allows, all its resets counted in full (readyBounds' earliest, with no
+    // cooldown-rate change in it): sooner is a doubled or cut cast, no recast. Read without a walk
+    // per stretch (a crafted recording of 30k casts doubled the slots' time, perf-hardening.test.ts)
+    let floor = app && !stages.more ? recastMs : recastMs * (1 - MAX_COOLDOWN_REDUCTION)
+    for (const x of boostsIn(world.boosts.get(p.name) ?? [], a.t, b.t))
+      if (x.t > a.t && x.t <= b.t)
+        for (const [s, amount, relative] of x.reset) if (resetApplies(s, slot)) floor -= relative ? amount * recastMs : amount * 1000
+    if (b.t - a.t < floor - EDGE_SLACK_MS) continue
+    // the shortest per kind of help: a reading goes through the kinds, not every stretch
+    const kind = [...resets].sort(([x], [y]) => (x < y ? -1 : 1)).join(',')
+    const known = byKind.get(kind)
+    if (!known || b.t - a.t < known.ms) byKind.set(kind, { ms: b.t - a.t, resets })
+  }
+  out.push(...byKind.values())
+  return out
 }
 
 /**
@@ -597,6 +699,9 @@ export function describeCooldown(c: CooldownInfo, label?: (name: string) => stri
           ? `talvez em recarga: usou há ${s(c.lastUseAgoMs)}; depois disso, um cast dele há ${s(c.unseenAgoMs)} não foi visto`
           : `talvez em recarga: um cast dele há ${s(c.unseenAgoMs)} não foi visto`
       // back under a second before: our clock and the game's are that far apart
+      // an estimate knows when it was surely back, not when it came back: said as a span
+      if (c.backAgoMs != null && c.mayBackAgoMs != null)
+        return `talvez em recarga: pode ter voltado há até ${s(c.mayBackAgoMs)}, com certeza só há <1s (usou há ${s(c.lastUseAgoMs ?? 0)})${boosted}`
       if (c.backAgoMs != null) return `talvez em recarga: voltou da recarga há <1s (usou há ${s(c.lastUseAgoMs ?? 0)})${boosted}`
       return `talvez em recarga: usou há ${s(c.lastUseAgoMs ?? 0)}, pronta em até ${s(c.readyInMs ?? 0)}${how}${boosted}`
     case 'ready':

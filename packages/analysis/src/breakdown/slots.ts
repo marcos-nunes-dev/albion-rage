@@ -3,6 +3,7 @@
 
 import type { GameData } from '@ang/game-data'
 import { SLOTS, type SlotName } from '../comp'
+import { FREE_MIN_MS } from '../control'
 import { EDGE_SLACK_MS, READY_SLACK_MS, readyBounds, stageRecast, stageRoot } from '../cooldown'
 import { merge, type Span } from '../presence'
 import { anyBetween, formOwner, inFamily } from '../util'
@@ -23,6 +24,28 @@ const KEYS: [SlotName, string][] = [
 ]
 /** Defensive / escape slots checked at a death. */
 export const DEFENSIVE_KEYS = ['R', 'D', 'F', '1']
+
+/**
+ * The defensives at a death at `t`: ready, back from their cooldown (busy) the reaction time of the one "could act"
+ * rule before it (control.ts FREE_MIN_MS: time enough to see it and press it), and just back, later than that (with
+ * how long before the death, seconds to the tenth). One used in that time is busy at the death: neither.
+ */
+export function defensivesAtDeath(
+  keys: readonly string[],
+  busyBySlot: ReadonlyMap<string, Span[]>,
+  t: number,
+): { ready: string[]; justBack: { key: string; agoS: number }[] } {
+  const ready: string[] = []
+  const justBack: { key: string; agoS: number }[] = []
+  for (const key of keys) {
+    const busy = busyBySlot.get(key)
+    if (!busy || inside(busy, t)) continue
+    const back = busy.find((s) => t - FREE_MIN_MS >= s[0] && t - FREE_MIN_MS < s[1])?.[1]
+    if (back == null) ready.push(key)
+    else justBack.push({ key, agoS: Math.round((t - back) / 100) / 10 })
+  }
+  return { ready, justBack }
+}
 const CAPE_SLOT = 6
 /** A Q or W cast this long before the held E (s, the breakdown's clock), this share of its uses, opens the drop's combo. */
 const COMBO_S = 4
@@ -34,7 +57,7 @@ const COMBO_MIN_USES = 5
  * ready slack, as the drop verdicts read it: "parada e pronta" here never contradicts "em recarga" there). A transform's slot
  * also waits for its form's big skill (the drop needs both, cooldownAt).
  */
-function cooldowns(p: Player, world: World, gd: GameData, slot: number, uses: Cast[], recastMs: number): Span[] {
+function cooldowns(p: Player, world: World, gd: GameData, slot: number, uses: Cast[], recastMs: number, coverageMs: number): Span[] {
   // before the first use we don't know: assume the skill was on cooldown for one recast from the start
   const out: Span[] = [[world.battle.start - 1, world.battle.start + recastMs]]
   // each use's next use of the same spell, in one backward pass (a scan per use was quadratic in casts)
@@ -46,7 +69,7 @@ function cooldowns(p: Player, world: World, gd: GameData, slot: number, uses: Ca
     after.set(c.spell, c.t)
   }
   uses.forEach((c, i) => {
-    const ready = readyBounds(p, c, slot, next[i] as number, world, gd)
+    const ready = readyBounds(p, c, slot, next[i] as number, world, gd, { coverageMs })
     out.push([c.t, ready.latest + (ready.pinned ? EDGE_SLACK_MS : READY_SLACK_MS)])
   })
   return merge(out)
@@ -81,13 +104,15 @@ interface SlotsInput {
   minutes: number
   /** Battle-clock seconds of a timestamp. */
   sec: (t: number) => number
+  /** The coverage window (the player's own recasts seen bound the cooldowns: cooldown.ts readyBounds). */
+  coverageMs: number
 }
 
 /**
  * Each slot of the loadout (and the cape's passive): its uses, its cooldown stretches (busy, out of sight
  * included), and the drop skill held for the call. What it did is added by the breakdown.
  */
-export function slotsOf(p: Player, world: World, gd: GameData, { casts, allCasts, blind, active, minutes, sec }: SlotsInput) {
+export function slotsOf(p: Player, world: World, gd: GameData, { casts, allCasts, blind, active, minutes, sec, coverageMs }: SlotsInput) {
   const { start, end } = world.battle
   // the drop skill (comp role): held for the call
   const dropSpell = p.attackRole ? p.loadout[SLOTS.E] : -1
@@ -103,7 +128,7 @@ export function slotsOf(p: Player, world: World, gd: GameData, { casts, allCasts
     const busy =
       recastMs > 0
         ? merge([
-            ...cooldowns(p, world, gd, slot, cooldownUses(gd, spell.name, index, allCasts), recastMs),
+            ...cooldowns(p, world, gd, slot, cooldownUses(gd, spell.name, index, allCasts), recastMs, coverageMs),
             ...blind.map((b): Span => [b[0], b[1] + recastMs]),
           ])
         : []

@@ -92,7 +92,10 @@ describe('cooldownAt', () => {
     expect(describeCooldown(at)).toContain('Capuz de Assassino há 12s')
     // even the smallest gain (2.4 s) makes it back by 37.6 s instead of 40 s: ready a second after (READY_SLACK_MS)
     expect(cooldownAt(player, role, 38_000, world, gd, 3000)).toMatchObject({ state: 'maybe', backAgoMs: 400 })
-    expect(describeCooldown(cooldownAt(player, role, 38_000, world, gd, 3000))).toContain('voltou da recarga há <1s')
+    // an estimate: surely back only now, but it may have been back long before (never "voltou há <1s": 2026-12-28 audit)
+    expect(describeCooldown(cooldownAt(player, role, 38_000, world, gd, 3000))).toContain(
+      'pode ter voltado há até 15s, com certeza só há <1s (usou há 28s)',
+    )
     expect(cooldownAt(player, role, 38_700, world, gd, 3000).state).toBe('ready')
   })
 
@@ -320,5 +323,79 @@ describe("an ally's Royal Jacket that comes and goes", () => {
     // 7 s at +50% may have run (back as soon as ~11.5 s), none surely: surely back at 21 s, ready from 22 s
     expect(cooldownAt(p, dropRole, 18_000, w, gdBanner, 3000).state).toBe('maybe')
     expect(cooldownAt(p, dropRole, 22_000, w, gdBanner, 3000).state).toBe('ready')
+  })
+})
+
+// 2026-12-28 audit: a Holy Fall (30 s, a quarter of what is left back by its own reset right after) recast every 18 s by
+// a player without the app (cooldown reduction), read "talvez em recarga: voltou da recarga há <1s" 23 s after a use,
+// against the game data's ~22 s, in an engage of 3 deaths. Their own recasts seen bound it.
+describe("the player's own recasts seen", () => {
+  const ownReset = (t: number): CooldownBoost => ({
+    t,
+    spell: 'DIVINE_JUMP_COOLDOWN_REDUCTION',
+    via: 'cast',
+    reset: [['E', 0.25, true]],
+    haste: [],
+  })
+  const use = (t: number, seq: number) => ({ t, kind: 'spell', spell: E, seq, spellInfo: spell(E) }) as unknown as Cast
+  // uses at 10 s and, later in the fight, 50 s and 68.1 s: each with its own reset 0.6 s after
+  function seenSetup(boosts: CooldownBoost[] = [ownReset(10_600), ownReset(50_600), ownReset(68_700)], uses = [10_000, 50_000, 68_100]) {
+    const { player, world } = setup(false, [], boosts)
+    world.spellsByPlayer.set(
+      'Ana',
+      uses.map((t, i) => use(t, i + 1)),
+    )
+    return { player, world }
+  }
+
+  it('a recast seen in 18.1 s makes the skill ready 23 s after a use', () => {
+    const { player, world } = seenSetup()
+    const at = cooldownAt(player, role, 33_000, world, gd, 3000)
+    expect(at.state).toBe('ready')
+  })
+
+  it('without one, the estimate knows only when it was surely back: never "voltou há <1s"', () => {
+    // the game data's bound: 10.6 s + 29.4 s × 0.75 = 32.65 s; the soonest, with 15% reduction: 28 s
+    const { player, world } = seenSetup([ownReset(10_600)], [10_000])
+    const at = cooldownAt(player, role, 33_000, world, gd, 3000)
+    expect(at).toMatchObject({ state: 'maybe', mayBackAgoMs: 5000 })
+    expect(describeCooldown(at)).toContain('pode ter voltado há até 5s, com certeza só há <1s (usou há 23s)')
+  })
+
+  it('a stretch with a reset this use did not get says nothing of it', () => {
+    // the first use's reset never came: the seen recasts all had one
+    const { player, world } = seenSetup([ownReset(50_600), ownReset(68_700)])
+    expect(cooldownAt(player, role, 33_000, world, gd, 3000).state).not.toBe('ready')
+  })
+
+  it('a stretch with a cooldown-rate buff in it says nothing (its gain hangs on how long it ran)', () => {
+    const hood: CooldownBoost = {
+      t: 51_000,
+      spell: 'SUMMONER_CD_REDUCTION',
+      via: 'cast',
+      reset: [],
+      haste: [{ value: 0.8, spans: [[51_000, 54_000, 54_000]] }],
+    }
+    const { player, world } = seenSetup([ownReset(10_600), ownReset(50_600), hood, ownReset(68_700)])
+    expect(cooldownAt(player, role, 33_000, world, gd, 3000).state).not.toBe('ready')
+  })
+
+  it('a stretch out of sight, or sooner than the game data allows, is no recast', () => {
+    // out of sight from 55 s to 65 s: an ally's buff there would be missed
+    const unseen = seenSetup()
+    unseen.player.seen = unseen.player.seen.filter((t) => t < 55_000 || t > 65_000)
+    expect(cooldownAt(unseen.player, role, 33_000, unseen.world, gd, 3000).state).not.toBe('ready')
+    // two uses 5 s apart (a doubled or cut cast): under the soonest (25.5 s − 7.5 s = 18 s)
+    const doubled = seenSetup([ownReset(10_600), ownReset(50_600), ownReset(55_600)], [10_000, 50_000, 55_000])
+    expect(cooldownAt(doubled.player, role, 33_000, doubled.world, gd, 3000).state).not.toBe('ready')
+  })
+
+  it('a player with the app: the server says when it was back (voltou há <1s is a fact)', () => {
+    const { player, world } = setup(true, [{ t: 10_700, slot: 2, end: 32_600 }], [ownReset(10_600)])
+    // the server's end, a tick's jitter ago (EDGE_SLACK_MS)
+    const at = cooldownAt(player, role, 32_650, world, gd, 3000)
+    expect(at).toMatchObject({ state: 'maybe', backAgoMs: 50 })
+    expect(at.mayBackAgoMs).toBeUndefined()
+    expect(describeCooldown(at)).toContain('voltou da recarga há <1s')
   })
 })

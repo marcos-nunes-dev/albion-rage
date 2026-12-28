@@ -194,7 +194,12 @@ export function notesOf(
     const burst = x.fallS != null && x.fallS <= BURST_FALL_S
     // out of sight: nobody knows what was ready (never "em recarga")
     if (x.seen === false) add('info', `Morreu aos ${clock(x.t)} fora da vista dos gravadores: sem dado das defensivas.`, x.t)
-    else if (!x.ready.length) add('info', `Morreu aos ${clock(x.t)} com as defensivas em recarga.`, x.t)
+    else if (!x.ready.length && x.justBack?.length) {
+      // back from cooldown under a reaction time before the death: never "disponível" (slots.ts defensivesAtDeath)
+      const back = x.justBack.map((j) => SLOT_WORD[j.key] ?? slotWord(j.key)).join(', ')
+      const agoS = Math.max(...x.justBack.map((j) => j.agoS))
+      add('info', `Morreu aos ${clock(x.t)} com ${back} de volta da recarga só ${rate(agoS)} s antes, sem tempo de usar.`, x.t)
+    } else if (!x.ready.length) add('info', `Morreu aos ${clock(x.t)} com as defensivas em recarga.`, x.t)
     else if (x.controlled) add('info', `Morreu aos ${clock(x.t)} sob CC: ${ready} ${avail}, mas sem como usar.`, x.t)
     else if (burst)
       add(
