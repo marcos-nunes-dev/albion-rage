@@ -671,22 +671,27 @@ export function evaluateAttack(
   // the drop's core going in together on it is on time with it, never late against the E (2026-12-28 audit A-28-3:
   // four DPS "atrasado" 4-7 s after the E, all of them within 1,6 s of the root the same tank put on 4)
   const holds = anchor == null ? [] : packHolds(burst, world, gd, a.anchorRole, judgedNames, dropTargets, anchor, cut)
+  // once the core went in on one, that hold is the drop's time for everyone landing from its window on: one anchor per
+  // use, never the E for some and the root for others (2026-12-28: the fourth DPS read "7.42s depois da âncora" from
+  // the E, 3.12 s after the root the three others were timed from)
   const resync = (r: AttackResult, window: readonly [number, number]): PackHold | null => {
     if (r.effectT == null) return null
+    const t = r.effectT
     const x = burst.actions.find((y) => y.player.name === r.player.name && y.castT === r.castT)
     const own = x ? victims.get(x) : undefined
-    return (
-      holds.find((h) => {
-        // on the held pack: its enemies the drop's or the held ones (unseen: assumed; 2026-12-28 audit: a Scythe 1 s
-        // after the root on one of the E's targets the root missed)
-        if (!inTiming(r.effectT, h.t, window) || (own?.size && ![...own].some((v) => h.targets.has(v) || dropTargets.has(v)))) return false
-        // the core that went in on it: BULK_MIN of the group's other roles landing in its window, this one included
-        const core = new Set(
-          shapers.filter((y) => y.player.attackRole?.id !== a.anchorRole && inTiming(y.effectT, h.t, window)).map((y) => y.player.name),
-        )
-        return core.size >= BULK_MIN
-      }) ?? null
-    )
+    // the latest hold it landed in or after the window of
+    const on = holds.filter((h) => {
+      if (t < h.t + window[0] - EDGE_SLACK_MS) return false
+      // on the held pack: its enemies the drop's or the held ones (unseen: assumed; 2026-12-28 audit: a Scythe 1 s
+      // after the root on one of the E's targets the root missed)
+      if (own?.size && ![...own].some((v) => h.targets.has(v) || dropTargets.has(v))) return false
+      // the core that went in on it: BULK_MIN of the group's other roles landing in its window
+      const core = new Set(
+        shapers.filter((y) => y.player.attackRole?.id !== a.anchorRole && inTiming(y.effectT, h.t, window)).map((y) => y.player.name),
+      )
+      return core.size >= BULK_MIN
+    })
+    return on.at(-1) ?? null
   }
   gradeTiming(
     results,
@@ -1622,9 +1627,14 @@ export function gradeTiming(
         // and read "atrasado 5,1 s"
         r.issues.push(`soltou com o ${anchorLabel} e acertou ${fmtMs(offset)} depois`)
       } else if (offset > to + EDGE_SLACK_MS && resync(r, [from, to])) {
+        // timed from the hold the core went in on, the same window and slack as against the anchor
         const h = resync(r, [from, to]) as PackHold
         const gap = t - h.t
-        r.issues.push(`caiu ${fmtMs(Math.abs(gap))} ${gap < 0 ? 'antes' : 'depois'} do CC de ${h.player} (${h.label}), que segurou o pack`)
+        const cc = `do CC de ${h.player} (${h.label}), que segurou o pack`
+        if (gap > to + EDGE_SLACK_MS) {
+          r.status = 'late'
+          r.issues.push(`caiu ${fmtMs(gap)} depois ${cc} (janela até ${fmtMs(to)})`)
+        } else r.issues.push(`caiu ${fmtMs(Math.abs(gap))} ${gap < 0 ? 'antes' : 'depois'} ${cc}`)
       } else if (offset > to + EDGE_SLACK_MS) {
         r.status = 'late'
         r.issues.push(

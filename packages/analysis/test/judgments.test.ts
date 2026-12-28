@@ -2159,6 +2159,18 @@ describe('the drop judged by what its skills did', () => {
     expect(synced.results.find((r) => r.player.name === 'Player301')?.issues).toEqual([
       `caiu 500ms depois do CC de Tank1 (${gd.spellLabel('CHARGE_ROOT')}), que segurou o pack`,
     ])
+    // one more past the root's window: late against that same root, said, never against the E (one anchor per drop)
+    const last = player('Player308', true, 'burst', [-1, -1, 3], 'B')
+    const after = judge(
+      world([rooter, foe2, first, ...bombs, last], { casts: [...tankHits, ...root], hits: [...hits, hurt(last, enemy, DROP + 7900, 3)] }),
+      [...actions(3), action(last, DROP + 7800, DROP + 7900, 'FIRE_METEOR')],
+      DROP + 9000,
+    )
+    expect(statusOf(after, 'Player308')).toBe('late')
+    expect(after.results.find((r) => r.player.name === 'Player308')?.issues).toEqual([
+      `caiu 3.20s depois do CC de Tank1 (${gd.spellLabel('CHARGE_ROOT')}), que segurou o pack (janela até 2.50s)`,
+    ])
+    for (const p of bombs) expect(statusOf(after, p.name)).toBe('ok')
     // no second CC: the E is the drop's time, all three late
     const noRoot = judged(tankHits, 3)
     for (const p of bombs) expect(statusOf(noRoot, p.name)).toBe('late')

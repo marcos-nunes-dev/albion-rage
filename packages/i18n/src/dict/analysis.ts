@@ -396,6 +396,10 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   ],
   [/^soltou com o (.+) e acertou ([\d.]+m?s) depois$/, (m, tr) => `went in with ${tr(m[1] as string)} and hit ${m[2]} later`],
   [
+    /^caiu ([\d.]+m?s) depois do CC de (.+) \((.+)\), que segurou o pack \(janela até ([\d.]+m?s)\)$/,
+    (m, tr) => `landed ${m[1]} after ${m[2]}'s CC (${tr(m[3] as string)}), which held the pack (window up to ${m[4]})`,
+  ],
+  [
     /^caiu ([\d.]+m?s) (antes|depois) do CC de (.+) \((.+)\), que segurou o pack$/,
     (m, tr) => `landed ${m[1]} ${beforeAfter(m[2] as string)} ${m[3]}'s CC (${tr(m[4] as string)}), which held the pack`,
   ],
