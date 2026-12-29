@@ -133,6 +133,18 @@ export function judgeLateUse(f: LateFacts, reaction: (offsetMs: number) => strin
   // the skill back, the call: 2026-12-26)
   if (!f.free) return { ...neutral(), gate: 'free' }
   const backText = back != null ? ` · a skill voltou ${fmtMs(back)} depois do engage` : ''
+  // late from when it was owed (the harm near them, a later push of their dive), never from the engage seconds before it:
+  // the same moment the 'owed' gate credits from (2026-12-29 audit A-29-2: "reagiu 8,49 s depois do engage" for the
+  // dive that hurt 4 s in)
+  if (f.owedMs != null && f.owedMs > Math.max(0, from)) {
+    const late = f.offsetMs - f.owedMs
+    return {
+      status: 'late',
+      offsetMs: late,
+      issues: [`reagiu ${fmtMs(late)} depois do estrago perto dele (+${fmtMs(f.owedMs)} do engage)${backText}`],
+      gate: 'late',
+    }
+  }
   return { status: 'late', offsetMs: f.offsetMs, issues: [`${reaction(f.offsetMs)}${backText}`], gate: 'late' }
 }
 

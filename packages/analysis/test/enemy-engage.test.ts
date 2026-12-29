@@ -883,7 +883,8 @@ describe('a far defender who came later in the engage (arrivedLate)', () => {
     const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
     const r = ev?.defense?.results.find((x) => x.player.name === 'near')
     expect(r?.status).toBe('late')
-    expect(r?.issues[0]).toMatch(/^reagiu [\d.,]+ ?s depois do engage/)
+    // timed from the harm near them that made it owed (a1 down 1 s in: 2026-12-29 audit A-29-2)
+    expect(r?.issues[0]).toBe('reagiu 8.00s depois do estrago perto dele (+1.00s do engage)')
   })
 })
 
@@ -1029,6 +1030,40 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
     expect(run(false)).toBe('notUsed')
     // 40 m away when the ally fell (seen there): the fall was nowhere near them
     expect(run(true)).toBe('calm')
+  })
+
+  // 2026-12-29 audit A-29-2: "reagiu 8,49 s depois do engage" for the dive that hurt seconds in, the silence on them not
+  // said: late from when it was owed, free from then, and what held them meanwhile said with it
+  it('a late group defensive: timed from when the harm near them made it owed, its CC meanwhile said', () => {
+    const run = (ccAt: number | null, useAt: number, cc = 14) => {
+      const d = { ...player('d', true, 6), defenseRoles: [hfRole], seen } as P
+      const w = world({
+        enemies,
+        allies: [a1, a2, d],
+        casts: [...drop(10_000), [d, useAt, 6]],
+        hits: [
+          [e1, a1, 10_500, 1, -100],
+          [e2, a2, 10_600, 1, -100],
+        ],
+        deaths: [[a1, 13_000]],
+      })
+      if (ccAt != null) (w as unknown as { casts: unknown[] }).casts = [{ ...stun(e3, d, ccAt), spellInfo: spell(cc) }]
+      const pos = w.positions as Map<string, { t: number; position: [number, number] }[]>
+      pos.set('a2', [{ t: 10_600, position: [2, 0] }])
+      pos.set('a1', [{ t: 13_000, position: [5, 0] }])
+      pos.set('d', [{ t: 10_000, position: [0, 0] }])
+      const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+      const r = ev?.defense?.results.find((x) => x.player.name === 'd')
+      return `${r?.status} ${r?.issues.join(' | ') ?? ''}`
+    }
+    // the harm near them 3 s in (a1 down), the Holy Fall 4,5 s after it: late from that harm
+    expect(run(null, 17_500)).toBe('late reagiu 4.50s depois do estrago perto dele (+3.00s do engage)')
+    // silenced 0,2 s after it until their cast: free at the engage's opening, never after it was owed: no lateness
+    expect(run(13_200, 16_500)).toMatch(/^usedLater /)
+    // stunned 2 s of it, free 1,5 s before: late, with the stun said
+    expect(run(14_500, 16_800, 10)).toBe(
+      'late reagiu 3.80s depois do estrago perto dele (+3.00s do engage) · atordoado por STUN_TEST de e3 de +4.5s a +6.5s do engage',
+    )
   })
 
   // 2026-12-29 audit A-29-1: their own channel of another defensive kept them from this one (control.ts unableOn

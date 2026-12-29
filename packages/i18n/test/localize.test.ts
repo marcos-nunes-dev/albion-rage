@@ -184,6 +184,16 @@ describe("a cleanser's own other defensive, in English", () => {
     expect(en('Raio Protetor até 2.30s depois do 1º CC deles')).toBe('Protective Beam until 2.30s after their first CC')
   })
 
+  it('late from the harm that made it owed, with what held them meanwhile (A-29-2)', () => {
+    expect(
+      en(
+        'reagiu 4.63s depois do estrago perto dele (+3.87s do engage) · silenciado por Bomba de Fumaça de Player1 de +6.6s a +7.8s do engage',
+      ),
+    ).toBe(
+      "reacted 4.63s after the harm near them (+3.87s into the engage) · silenced by Player1's Smokebomb from +6.6s to +7.8s of the engage",
+    )
+  })
+
   it('their channel as what kept them from another defensive (heldBy)', () => {
     expect(en('estava canalizando Raio Protetor no engage')).toBe('was channeling Protective Beam in the engage')
     expect(en('canalizando Raio Protetor de +1.0s a +4.0s do engage')).toBe('channeling Protective Beam from +1.0s to +4.0s of the engage')

@@ -943,6 +943,9 @@ export function evaluateDefense(
           offsetMs: shown,
           issues: [issue],
         })
+        const owedLater = owedNear != null && owedNear > anchor + Math.max(0, from)
+        const freeFrom = owedLater ? (owedNear as number) : anchor + Math.max(0, from)
+        const freeTo = owedLater ? Math.max(freeFrom + 1, Math.min(t, freeFrom + OWED_WINDOW_MS)) : anchor + to
         const verdict = judgeLateUse(
           {
             offsetMs,
@@ -968,18 +971,12 @@ export function evaluateDefense(
             // press, never a duty) to the window's end, min(FREE_MIN_MS, that stretch): held there is no lateness
             // (albion-expert, 2026-12-26; was half the whole window, chained CCs' gaps counted free)
             // (their own channel of another defensive too, control.ts unableOn `channels`: a cleanse's is ownCover's)
+            // ...from when the harm near them made it owed, when that came later: the stretch its lateness is timed from
+            // (2026-12-29 audit A-29-2), up to OWED_WINDOW_MS of it
             free: couldActIn(
-              unableOn(
-                world,
-                p,
-                anchor + Math.max(0, from),
-                anchor + to,
-                gd,
-                false,
-                role.answersCc ? undefined : otherChannel(p, drop, gd),
-              ),
-              anchor + Math.max(0, from),
-              anchor + to,
+              unableOn(world, p, freeFrom, freeTo, gd, false, role.answersCc ? undefined : otherChannel(p, drop, gd)),
+              freeFrom,
+              freeTo,
             ),
             inOurDrop: ourDrops.some((d) => d.start > start && t >= d.start - 1000 && t <= d.end),
             answeredHarmMs: answered ? answered.t - anchor : null,
@@ -1001,9 +998,27 @@ export function evaluateDefense(
           if (cover?.kind === 'from' && t - cover.t <= to - Math.max(0, from) + EDGE_SLACK_MS)
             return coverRow('ok', `usou ${fmtMs(t - cover.t)} depois do fim do ${cover.label}`, t - cover.t)
         }
+        // what held them meanwhile, as a "não usou" says it (heldBy, from the engage to the use): a late use under a silence
+        // reads with it, never as if they slept through (2026-12-29 audit A-29-2). Held through it, the free gate excused it
+        const heldLate =
+          verdict.status === 'late'
+            ? heldBy(
+                p,
+                drop,
+                anchor + Math.max(0, from),
+                t,
+                'engage',
+                world,
+                gd,
+                anchor + from,
+                anchor + Math.max(0, from),
+                !role.answersCc,
+              )
+            : null
         // what else is said with it: a cut cast's text; their channel started with the group already held, or ended with it
         // still held (ownCover)
         const extra = [
+          heldLate?.kind === 'partial' ? heldLate.issue : null,
           cut,
           verdict.status === 'late' && cover?.kind === 'charged' ? cover.issue : null,
           verdict.status === 'late' && cover?.kind === 'from'

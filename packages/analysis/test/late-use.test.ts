@@ -50,6 +50,19 @@ describe('a late use of a defensive', () => {
     expect(judge({ owedMs: 2000, offsetMs: 6000 }).status).toBe('late')
   })
 
+  // 2026-12-29 audit A-29-2: "reagiu 8,49 s depois do engage" for a dive that only hurt 3,9 s in: late from when it was
+  // owed, as the 'owed' gate credits from, never from the engage
+  it('late past the time it had from the harm that made it owed: timed and said from that harm', () => {
+    expect(judge({ owedMs: 2500 })).toEqual({
+      status: 'late',
+      offsetMs: 3500,
+      issues: ['reagiu 3.50s depois do estrago perto dele (+2.50s do engage)'],
+      gate: 'late',
+    })
+    // owed as the engage opened: from the engage, as before
+    expect(judge({ owedMs: 0 }).issues).toEqual(['reagiu 6s depois'])
+  })
+
   describe('on time for a later push of their dive', () => {
     it('the first push did no harm anywhere: the push it answered', () => {
       expect(judge({ push: { n: 2, harmAnywhere: false, harmNear: null } })).toMatchObject({
