@@ -71,20 +71,27 @@ export interface LateVerdict {
   gate?: string
 }
 
-const used = (ms: number) => `usou ${fmtMs(ms)} depois do engage`
+/**
+ * The moment a defensive is timed from, as its texts name it: a cleanse's is their first CC (defense.ts ccAt), every other
+ * one's the engage's landing (2026-12-29 audit A-29-4: a cleanse 1,15 s into the engage read "reagiu 4,94 s antes do
+ * engage", the 4,94 s counted to their first CC).
+ */
+export const anchorName = (cleanse: boolean): string => (cleanse ? 'do 1º CC deles' : 'do engage')
 
 /** Their engage's "reagiu N depois" (evaluate/defense.ts reactionIssue): passed in to keep one text. */
 export function judgeLateUse(f: LateFacts, reaction: (offsetMs: number) => string): LateVerdict {
+  const of = anchorName(f.cleanse)
+  const used = (ms: number) => `usou ${fmtMs(ms)} depois ${of}`
   const neutral = (issue = used(f.offsetMs)): LateVerdict => ({ status: 'usedLater', offsetMs: f.offsetMs, issues: [issue] })
   if (f.cleanse && f.cleansedNewerMs != null)
     return {
       status: 'ok',
       offsetMs: f.offsetMs - f.cleansedNewerMs,
-      issues: [`limpou o CC de ${fmtMs(f.cleansedNewerMs)} depois do engage`],
+      issues: [`limpou o CC de ${fmtMs(f.cleansedNewerMs)} depois ${of}`],
       gate: 'cleanse',
     }
   if (f.cleanse && f.cleansedNextMs != null)
-    return { ...neutral(`limpou o CC seguinte deles, de ${fmtMs(f.cleansedNextMs)} depois do engage`), gate: 'cleanse-next' }
+    return { ...neutral(`limpou o CC seguinte deles, de ${fmtMs(f.cleansedNextMs)} depois ${of}`), gate: 'cleanse-next' }
   if (f.push) {
     const text = `na ${f.push.n}ª investida deles`
     // their first push did no harm anywhere: this one was the one to answer
@@ -102,7 +109,7 @@ export function judgeLateUse(f: LateFacts, reaction: (offsetMs: number) => strin
       ? {
           status: 'ok',
           offsetMs: f.offsetMs - f.answeredHarmMs,
-          issues: [`respondeu ao ataque deles de ${fmtMs(f.answeredHarmMs)} depois do engage`],
+          issues: [`respondeu ao ataque deles de ${fmtMs(f.answeredHarmMs)} depois ${of}`],
           gate: 'answered',
         }
       : { ...neutral(`${used(f.offsetMs)}, no nosso drop`), gate: 'drop' }
@@ -114,7 +121,7 @@ export function judgeLateUse(f: LateFacts, reaction: (offsetMs: number) => strin
     return {
       status: 'ok',
       offsetMs: f.offsetMs,
-      issues: [`usou assim que voltou da recarga, ${fmtMs(back)} depois do engage`],
+      issues: [`usou assim que voltou da recarga, ${fmtMs(back)} depois ${of}`],
       gate: 'back',
     }
   // on time within OWED_WINDOW_MS of the harm near them that made it owed (the time a "não usou" gives it, defense.ts
@@ -132,7 +139,7 @@ export function judgeLateUse(f: LateFacts, reaction: (offsetMs: number) => strin
   // held by their CC from when it was owed: no lateness. Asked last, never before a gate that credits them (an answer,
   // the skill back, the call: 2026-12-26)
   if (!f.free) return { ...neutral(), gate: 'free' }
-  const backText = back != null ? ` · a skill voltou ${fmtMs(back)} depois do engage` : ''
+  const backText = back != null ? ` · a skill voltou ${fmtMs(back)} depois ${of}` : ''
   // late from when it was owed (the harm near them, a later push of their dive), never from the engage seconds before it:
   // the same moment the 'owed' gate credits from (2026-12-29 audit A-29-2: "reagiu 8,49 s depois do engage" for the
   // dive that hurt 4 s in)

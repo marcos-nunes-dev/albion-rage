@@ -209,6 +209,8 @@ export const HELD_WORDS: Readonly<Record<string, string>> = {
   'sob CC': 'under CC',
 }
 const HELD = HELD_WORDS
+/** The moment a defensive is timed from (analysis evaluate/late-use.ts anchorName): the engage's, or a cleanse's first CC. */
+const ANCHOR: Readonly<Record<string, string>> = { engage: 'the engage', '1º CC deles': 'their first CC' }
 /** The words as a regex alternation (longest first). */
 const W = Object.keys(HELD_WORDS)
   .sort((a, b) => b.length - a.length)
@@ -558,8 +560,9 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m, tr) => `arrived and used ${m[1] === 'a skill' ? 'the skill' : tr(m[1] as string)} at +${m[2]}s`,
   ],
   [
-    /^reagiu ([\d.]+m?s) (antes|depois) do engage \(janela (-?\d+)…(-?\d+)ms\)$/,
-    (m) => `reacted ${m[1]} ${beforeAfter(m[2] as string)} the engage (window ${m[3]}…${m[4]}ms)`,
+    /^reagiu ([\d.]+m?s) (antes|depois) do (engage|1º CC deles) \((nenhum aliado preso; )?janela (-?\d+)…(-?\d+)ms\)$/,
+    (m) =>
+      `reacted ${m[1]} ${beforeAfter(m[2] as string)} ${ANCHOR[m[3] as string]} (${m[4] ? 'none of ours held; ' : ''}window ${m[5]}…${m[6]}ms)`,
   ],
 
   // --- fight style (styles.ts)
@@ -666,28 +669,44 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     /^reagiu ([\d.]+m?s) depois do estrago perto dele \(\+([\d.]+m?s) do engage\)$/,
     'reacted $1 after the harm near them (+$2 into the engage)',
   ],
-  [/^usou ([\d.]+m?s) depois do engage$/, 'used it $1 after the engage'],
-  [/^usou ([\d.]+m?s) depois do engage, no nosso drop$/, 'used it $1 after the engage, in our drop'],
+  [/^usou ([\d.]+m?s) depois do (engage|1º CC deles)$/, (m) => `used it ${m[1]} after ${ANCHOR[m[2] as string]}`],
+  [
+    /^usou ([\d.]+m?s) depois do (engage|1º CC deles), no nosso drop$/,
+    (m) => `used it ${m[1]} after ${ANCHOR[m[2] as string]}, in our drop`,
+  ],
   [/^usou na call, ([\d.]+m?s) depois do engage$/, 'used it on the call, $1 after the engage'],
   [/^na (\d+)ª investida deles$/, (m) => `on their ${ordinal(m[1] as string)} dive`],
-  [/^limpou o CC de ([\d.]+m?s) depois do engage$/, 'cleansed the CC from $1 after the engage'],
-  [/^limpou o CC seguinte deles, de ([\d.]+m?s) depois do engage$/, 'cleansed their next CC, from $1 after the engage'],
+  [/^limpou o CC de ([\d.]+m?s) depois do (engage|1º CC deles)$/, (m) => `cleansed the CC from ${m[1]} after ${ANCHOR[m[2] as string]}`],
+  [
+    /^limpou o CC seguinte deles, de ([\d.]+m?s) depois do (engage|1º CC deles)$/,
+    (m) => `cleansed their next CC, from ${m[1]} after ${ANCHOR[m[2] as string]}`,
+  ],
   [
     /^usou ([\d.]+m?s) depois do estrago perto dele \(\+([\d.]+m?s) do engage\)$/,
     'used it $1 after the harm near them (+$2 into the engage)',
   ],
-  [/^respondeu ao ataque deles de ([\d.]+m?s) depois do engage$/, 'answered their attack from $1 after the engage'],
-  [/^usou assim que voltou da recarga, ([\d.]+m?s) depois do engage$/, 'used it as soon as it came back, $1 after the engage'],
-  [/^a skill voltou ([\d.]+m?s) depois do engage$/, 'the skill came back $1 after the engage'],
+  [
+    /^respondeu ao ataque deles de ([\d.]+m?s) depois do (engage|1º CC deles)$/,
+    (m) => `answered their attack from ${m[1]} after ${ANCHOR[m[2] as string]}`,
+  ],
+  [
+    /^usou assim que voltou da recarga, ([\d.]+m?s) depois do (engage|1º CC deles)$/,
+    (m) => `used it as soon as it came back, ${m[1]} after ${ANCHOR[m[2] as string]}`,
+  ],
+  [/^a skill voltou ([\d.]+m?s) depois do (engage|1º CC deles)$/, (m) => `the skill came back ${m[1]} after ${ANCHOR[m[2] as string]}`],
   [/^usou ([\d.]+m?s) antes, ainda no engage anterior$/, 'used it $1 before, still in the previous engage'],
   [/^no limite: ([\d.]+m?s) depois de poder agir$/, 'at the limit: $1 after they could act'],
   [
-    /^usou (.+) no nosso drop ([\d.]+m?s) antes do engage: estava em recarga$/,
-    (m, tr) => `used ${tr(m[1] as string)} in our drop ${m[2]} before the engage: it was on cooldown`,
+    /^usou (.+) no nosso drop ([\d.]+m?s) antes do (engage|1º CC deles): estava em recarga$/,
+    (m, tr) => `used ${tr(m[1] as string)} in our drop ${m[2]} before ${ANCHOR[m[3] as string]}: it was on cooldown`,
   ],
   [
-    /^usou (.+) ([\d.]+m?s) antes do engage, que não pedia a defensiva: estava em recarga$/,
-    (m, tr) => `used ${tr(m[1] as string)} ${m[2]} before the engage, which did not call for it: it was on cooldown`,
+    /^usou (.+) ([\d.]+m?s) antes do (engage|1º CC deles), que não pedia a defensiva: estava em recarga$/,
+    (m, tr) => `used ${tr(m[1] as string)} ${m[2]} before ${ANCHOR[m[3] as string]}, which did not call for it: it was on cooldown`,
+  ],
+  [
+    /^usou (.+) ([\d.]+m?s) antes do (engage|1º CC deles): estava em recarga$/,
+    (m, tr) => `used ${tr(m[1] as string)} ${m[2]} before ${ANCHOR[m[3] as string]}: it was on cooldown`,
   ],
   [
     /^usou (.+) no engage anterior \(([\d.]+m?s) antes\): estava em recarga$/,

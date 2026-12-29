@@ -1,6 +1,7 @@
 // A defensive used after its window on their engage (albion-expert, 2026-12-21): each gate on its own. No unfair blame,
 // and a real late stays late.
 import { describe, expect, it } from 'vitest'
+import { reactionIssue } from '../src/evaluate/defense'
 import { isCall, judgeLateUse, type LateFacts } from '../src/evaluate/late-use'
 
 /** A late use with everything against them: 6 s after the engage, ready, placed, free, harm near them. */
@@ -36,7 +37,7 @@ describe('a late use of a defensive', () => {
   it("a cleanse on time for a CC after the engage's own: the next CC's, never late here", () => {
     expect(judge({ cleanse: true, cleansedNextMs: 5000 })).toMatchObject({
       status: 'usedLater',
-      issues: ['limpou o CC seguinte deles, de 5.00s depois do engage'],
+      issues: ['limpou o CC seguinte deles, de 5.00s depois do 1º CC deles'],
       gate: 'cleanse-next',
     })
   })
@@ -61,6 +62,12 @@ describe('a late use of a defensive', () => {
     })
     // owed as the engage opened: from the engage, as before
     expect(judge({ owedMs: 0 }).issues).toEqual(['reagiu 6s depois'])
+  })
+
+  // 2026-12-29 audit A-29-4: a cleanse is timed from their first CC, and its texts say so (never "do engage")
+  it("a cleanse's texts name the moment it is timed from: their first CC", () => {
+    expect(judge({ cleanse: true, danger: false }).issues).toEqual(['usou 6.00s depois do 1º CC deles'])
+    expect(judge({ danger: false }).issues).toEqual(['usou 6.00s depois do engage'])
   })
 
   describe('on time for a later push of their dive', () => {
@@ -164,5 +171,17 @@ describe('the call (A-18-8)', () => {
         2,
       ),
     ).toBe(false)
+  })
+})
+
+// 2026-12-29 audit A-29-4: "reagiu 4,94 s antes do engage" for a cleanse pressed 1,15 s into it, the 4,94 s to their first CC
+describe('"reagiu N antes/depois", from the moment it is timed from', () => {
+  const role = (answersCc: boolean) => ({ windowMs: [0, 3500], answersCc }) as never
+  it('a cleanse: from their first CC; early, nobody of ours held then', () => {
+    expect(reactionIssue(-4940, role(true))).toBe('reagiu 4.94s antes do 1º CC deles (nenhum aliado preso; janela 0…3500ms)')
+    expect(reactionIssue(7880, role(true))).toBe('reagiu 7.88s depois do 1º CC deles (janela 0…3500ms)')
+  })
+  it('any other defensive: from the engage', () => {
+    expect(reactionIssue(-4940, role(false))).toBe('reagiu 4.94s antes do engage (janela 0…3500ms)')
   })
 })

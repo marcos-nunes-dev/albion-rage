@@ -194,6 +194,19 @@ describe("a cleanser's own other defensive, in English", () => {
     )
   })
 
+  it("a cleanse's times, from their first CC (A-29-4)", () => {
+    expect(en('reagiu 4.94s antes do 1º CC deles (nenhum aliado preso; janela 0…3500ms)')).toBe(
+      'reacted 4.94s before their first CC (none of ours held; window 0…3500ms)',
+    )
+    expect(en('reagiu 7.88s depois do 1º CC deles (janela 0…3500ms)')).toBe('reacted 7.88s after their first CC (window 0…3500ms)')
+    expect(en('reagiu 2.00s depois do engage (janela 0…3000ms)')).toBe('reacted 2.00s after the engage (window 0…3000ms)')
+    expect(en('limpou o CC de 3.02s depois do 1º CC deles')).toBe('cleansed the CC from 3.02s after their first CC')
+    expect(en('usou 6.00s depois do 1º CC deles')).toBe('used it 6.00s after their first CC')
+    expect(en('usou Purificação Motivadora 2.00s antes do 1º CC deles: estava em recarga')).toBe(
+      'used Motivating Cleanse 2.00s before their first CC: it was on cooldown',
+    )
+  })
+
   it('their channel as what kept them from another defensive (heldBy)', () => {
     expect(en('estava canalizando Raio Protetor no engage')).toBe('was channeling Protective Beam in the engage')
     expect(en('canalizando Raio Protetor de +1.0s a +4.0s do engage')).toBe('channeling Protective Beam from +1.0s to +4.0s of the engage')

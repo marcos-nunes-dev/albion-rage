@@ -47,7 +47,7 @@ import {
   whyAbsent,
 } from './common'
 import { distance, distanceTo, ENGAGE_POSITION_MS, unknownDistance } from './geometry'
-import { isCall, judgeLateUse, OWED_WINDOW_MS } from './late-use'
+import { anchorName, isCall, judgeLateUse, OWED_WINDOW_MS } from './late-use'
 import type { DefenseEvaluation, DefenseResult, DefenseStatus, EngageStoppers, SurvivalEntry, SurvivalKind } from './types'
 
 /** A defense started this long after its window and cut still answered the engage (a cast starts under the CC it answers). */
@@ -1441,8 +1441,8 @@ export function evaluateDefense(
               before != null
                 ? `usou ${label} no engage anterior (${ago} antes): estava em recarga`
                 : inDrop
-                  ? `usou ${label} no nosso drop ${ago} antes do engage: estava em recarga`
-                  : `usou ${label} ${ago} antes do engage${spent ? '' : ', que não pedia a defensiva'}: estava em recarga`,
+                  ? `usou ${label} no nosso drop ${ago} antes ${anchorName(!!role.answersCc)}: estava em recarga`
+                  : `usou ${label} ${ago} antes ${anchorName(!!role.answersCc)}${spent ? '' : ', que não pedia a defensiva'}: estava em recarga`,
             ],
             cooldown: null,
           })
@@ -1567,8 +1567,14 @@ function effectOf(world: World, name: string, c: Cast): number | null {
 }
 
 /** A reaction out of the role's window, said as the offset from the engage and the window. */
+/**
+ * "reagiu N antes/depois", from the moment it is timed from (late-use.ts anchorName). A cleanse early: nobody of ours was
+ * held by a CC of theirs then (defense.ts answeredAnyCc), said so.
+ */
 export const reactionIssue = (offset: number, role: DefenseRole): string =>
-  `reagiu ${fmtMs(Math.abs(offset))} ${offset < 0 ? 'antes' : 'depois'} do engage (janela ${role.windowMs[0]}…${role.windowMs[1]}ms)`
+  `reagiu ${fmtMs(Math.abs(offset))} ${offset < 0 ? 'antes' : 'depois'} ${anchorName(!!role.answersCc)} (${
+    offset < 0 && role.answersCc ? 'nenhum aliado preso; ' : ''
+  }janela ${role.windowMs[0]}…${role.windowMs[1]}ms)`
 
 /** A defense cast before its window still holds the engage when it stays on this long into it. */
 const STILL_ON_MS = 1500
