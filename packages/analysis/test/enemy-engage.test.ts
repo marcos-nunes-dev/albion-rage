@@ -35,6 +35,10 @@ const SPELLS: Record<number, [string, number, string]> = {
   16: ['ROOT_TEST_MOBS', 0, ''],
   17: ['TIME_FREEZE', 0, ''],
   18: ['CLEANSE_EFFECT', 0, ''],
+  19: ['INVULNERABILITY', 30, ''],
+  20: ['INVULNERABILITY#CHANNEL', 0, ''],
+  21: ['FORCESHIELD', 40, ''],
+  22: ['FORCESHIELD_EFFECT', 0, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -49,6 +53,9 @@ const gd = createGameData({
     ROOT_TEST_MOBS: { t: 'unit', cc: [['root', 5]] },
     // the game data gives Time Freeze a stun: a stasis that makes its target invulnerable
     TIME_FREEZE: { t: 'unit', cc: [['stun', 2.5]] },
+    // a shield on allies: the game sends no hit of it, only its effect on them (helpSource)
+    FORCESHIELD: { t: 'area', cc: [], a: true },
+    FORCESHIELD_EFFECT: { t: 'unit', cc: [], a: true },
   } as never,
   itemSpells: {},
   // a 26 m throw drawing a 6 m line (Tainted Steel) and a 5 m circle on the ground
@@ -1024,6 +1031,55 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
     expect(run(true)).toBe('calm')
   })
 
+  // 2026-12-29 audit A-29-1: their own channel of another defensive kept them from this one (control.ts unableOn
+  // `channels`), the one "could act" rule; a channel only on themselves never does
+  it('channeling another defensive of theirs on an ally through the engage: could not, never "não usou"', () => {
+    const chRole = parseComp({
+      attack: { anchorRole: 'x', roles: [] },
+      defense: {
+        roles: [
+          {
+            id: 'ch',
+            label: 'Raio',
+            match: { spells: ['INVULNERABILITY'] },
+            drop: { slots: [], spells: ['INVULNERABILITY'] },
+            windowMs: [-500, 800],
+          },
+        ],
+      },
+    }).defense.roles[0]
+    const run = (beamOn: P | null) => {
+      const d = { ...player('d', true, 6), defenseRoles: [hfRole, chRole], seen } as P
+      const w = world({
+        enemies,
+        allies: [a1, a2, d],
+        casts: [...drop(10_000), [d, 9_800, 19]],
+        hits: [
+          [e1, a1, 10_500, 1],
+          [e2, a2, 10_600, 1],
+        ],
+        deaths: [[a1, 12_500]],
+      })
+      const me = { kind: 'player', player: d }
+      ;(w as unknown as { casts: unknown[] }).casts = [
+        { t: 9_800, kind: 'spell', seq: 7, spellInfo: spell(19), casterEntity: me, targetEntity: null },
+        ...(beamOn
+          ? [{ t: 9_900, kind: 'hit', spellInfo: spell(20), casterEntity: me, targetEntity: { kind: 'player', player: beamOn } }]
+          : []),
+        { t: 16_000, kind: 'channelEnd', spellInfo: null, casterEntity: me, targetEntity: null },
+      ]
+      const pos = w.positions as Map<string, { t: number; position: [number, number] }[]>
+      pos.set('a2', [{ t: 10_600, position: [2, 0] }])
+      pos.set('a1', [{ t: 12_500, position: [5, 0] }])
+      pos.set('d', [{ t: 10_000, position: [0, 0] }])
+      const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+      const r = ev?.defense?.results.find((x) => x.player.name === 'd' && x.role.id === 'hf')
+      return `${r?.status} ${r?.issues[0] ?? ''}`
+    }
+    expect(run(a2)).toBe('controlled estava canalizando INVULNERABILITY no engage')
+    expect(run(null)).toMatch(/^notUsed /)
+  })
+
   // 2026-12-24 audit A-24-8: a healer rooted, then held, as the dive reached them read "não usou" Holy Fall (a dash)
   it('rooted as the dive reached them: a jump could not be used, "under CC"', () => {
     const d = { ...player('d', true, 6), defenseRoles: [hfRole], seen } as P
@@ -1456,6 +1512,158 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
           [ROOT, 'a2', 1600],
         ])?.status,
       ).not.toBe('notUsed')
+    })
+  })
+
+  // 2026-12-29 audit A-29-1 (albion-expert): "limpeza atrasada 7,88 s" while she channeled her Raio Protetor, the CC wholly
+  // inside it; "não usou" while her Judicante's shield was on the held. Her own other defensive answered it
+  describe("a cleanse owed while the cleanser's own other defensive answered it (A-29-1)", () => {
+    const roles = parseComp({
+      attack: { anchorRole: 'x', roles: [] },
+      defense: {
+        roles: [
+          {
+            id: 'cl',
+            label: 'Limpeza',
+            match: { spells: ['SELF_CLEANSE'] },
+            drop: { slots: [], spells: ['SELF_CLEANSE'] },
+            windowMs: [0, 3500],
+            answersCc: true,
+          },
+          {
+            id: 'ch',
+            label: 'Raio',
+            match: { spells: ['INVULNERABILITY'] },
+            drop: { slots: [], spells: ['INVULNERABILITY'] },
+            windowMs: [-500, 800],
+          },
+          {
+            id: 'fs',
+            label: 'Escudo',
+            match: { spells: ['FORCESHIELD'] },
+            drop: { slots: [], spells: ['FORCESHIELD'] },
+            windowMs: [-500, 800],
+          },
+        ],
+      },
+    }).defense.roles
+    const extra = ['a4', 'a5', 'a6'].map((n) => player(n, true, 1))
+    type Own = { channel?: [from: number, to: number, on: string[]]; shield?: [at: number, on: string[]]; cleanse?: number }
+    /**
+     * The cleanser `d` (cleanse, channel and shield jobs) at the origin, the allies 4 m off. `held`: allies their 2,5 s
+     * root took, at `rootAt` ms after their engage's end; `own`: d's channel (cast to its end, the allies its beam
+     * reached), shield (when, the allies its effect showed on) and cleanse, ms after the same end.
+     */
+    const run = (held: string[], own: Own, rootAt = -400, again: number | null = null, cc = 15) => {
+      const d = { ...player('d', true, 11), defenseRoles: roles, seen } as P
+      const crowd = [a1, a2, allies[2] as P, ...extra]
+      const build = () =>
+        world({
+          enemies,
+          allies: [...crowd, d],
+          casts: drop(10_000),
+          hits: [
+            [e1, a1, 10_500, 1],
+            [e2, a2, 10_600, 1],
+          ],
+        })
+      const end = (findEngagements(build(), gd, comp)[0]?.phases.find((x) => x.theirs)?.theirs?.end ?? 0) as number
+      const w = build()
+      const by = new Map([...crowd, d].map((x) => [x.name, x]))
+      const as = (who: P) => ({ kind: 'player', player: who })
+      const cast = (t: number, s: number, kind = 'spell', on: P | null = null) => ({
+        t: end + t,
+        kind,
+        seq: kind === 'spell' ? 7 : null,
+        spellInfo: s > 0 ? spell(s) : null,
+        casterEntity: as(d),
+        targetEntity: on ? as(on) : null,
+        target: [0, 0],
+      })
+      const mine: ReturnType<typeof cast>[] = []
+      if (own.channel) {
+        const [a, b, on] = own.channel
+        mine.push(cast(a, 19), ...on.map((n) => cast(a + 100, 20, 'hit', by.get(n) as P)), cast(b, 0, 'channelEnd'))
+      }
+      if (own.shield) mine.push(cast(own.shield[0], 21), cast(own.shield[0] + 150, 21, 'area'))
+      if (own.cleanse != null) mine.push(cast(own.cleanse, 11))
+      ;(w as unknown as { casts: unknown[] }).casts = [
+        ...held.map((n) => ({ ...stun(e1, by.get(n) as P, end + rootAt), spellInfo: spell(cc) })),
+        // a second root chained on them (`again`)
+        ...(again == null ? [] : held.map((n) => ({ ...stun(e2, by.get(n) as P, end + again), spellInfo: spell(15) }))),
+        ...mine,
+      ].sort((x, y) => x.t - y.t)
+      ;(w.spellsByPlayer as Map<string, unknown[]>).set(
+        'd',
+        mine.filter((c) => c.kind === 'spell'),
+      )
+      const shield = own.shield
+      Object.assign(w, {
+        gains: (shield?.[1] ?? []).map((n) => ({ t: end + (shield as [number, string[]])[0] + 250, target: by.get(n), spell: spell(22) })),
+      })
+      const pos = w.positions as Map<string, { t: number; position: [number, number] }[]>
+      pos.set('d', [{ t: 10_000, position: [0, 0] }])
+      for (const x of crowd)
+        pos.set(
+          x.name,
+          Array.from({ length: 20 }, (_, i) => ({ t: 9_000 + i * 1000, position: [4, 0] as [number, number] })),
+        )
+      const burst = findEngagements(w, gd, comp)[0]?.phases.find((x) => x.theirs)?.theirs as never
+      const r = evaluateDefense(burst, [...crowd, d], [...crowd, d], w, gd, comp, null).results.find(
+        (x) => x.player.name === 'd' && x.role.id === 'cl',
+      )
+      return `${r?.status} ${r?.issues.join(' | ') ?? ''}`
+    }
+    const two = ['a1', 'a2']
+
+    it('owed and not used, nothing of theirs on it: not used (the control)', () => {
+      expect(run(two, {})).toMatch(/^notUsed /)
+      expect(run(two, { cleanse: 6000 })).toMatch(/^late /)
+    })
+
+    it('their CC wholly inside their channel on an ally: no fault, never late nor "não usou"', () => {
+      expect(run(two, { channel: [-1000, 5000, ['a1']] })).toBe('calm canalizando INVULNERABILITY durante o CC')
+      expect(run(two, { channel: [-1000, 5000, ['a1']], cleanse: 7000 })).toBe('usedLater canalizando INVULNERABILITY durante o CC')
+    })
+
+    it('a channel only on themselves (a Meditação) is a choice: still theirs', () => {
+      expect(run(two, { channel: [-1000, 5000, []] })).toMatch(/^notUsed /)
+    })
+
+    it('their channel started with the group already held: still theirs, said (the cleanse is instant)', () => {
+      expect(run(two, { channel: [300, 5000, ['a1']] })).toMatch(
+        /^notUsed .* · começou o INVULNERABILITY com 2 já presos, sem limpar antes/,
+      )
+    })
+
+    it('their CC outlasting the channel: timed from its end, owed again only when 2+ stay held 1,5 s after it', () => {
+      // their 5 s silences on to +4,6 s, the channel over at +1 s: 3,6 s held after it, owed from then; the cleanse 4,6 s
+      // after their CC (late from it) but 3,2 s after the channel: on time; 5 s after it: late, said
+      expect(run(two, { channel: [-1000, 1000, ['a1']], cleanse: 4200 }, -400, null, 14)).toBe(
+        'ok usou 3.20s depois do fim do INVULNERABILITY',
+      )
+      expect(run(two, { cleanse: 4200 }, -400, null, 14)).toMatch(/^late /)
+      expect(run(two, { channel: [-1000, 1000, ['a1']], cleanse: 6000 }, -400, null, 14)).toMatch(/^late .* · INVULNERABILITY até /)
+      // a second root chained on them is a newer CC: a cleanse on time for it is that credit, never taken by the channel
+      expect(run(two, { channel: [-1000, 1500, ['a1']], cleanse: 3300 }, -400, 900)).toMatch(/^ok limpou o CC de /)
+      // over at +1,2 s: 0,9 s held after it, nothing owed any more
+      expect(run(two, { channel: [-1000, 1200, ['a1']] })).toBe('calm canalizando INVULNERABILITY durante o CC')
+    })
+
+    it('a big group held outside their beam: maybe, never late', () => {
+      const five = ['a1', 'a2', 'a3', 'a4', 'a5']
+      expect(run(five, { channel: [-1000, 5000, ['a6']], cleanse: 7000 })).toBe(
+        'maybeCooldown canalizando INVULNERABILITY; 5 presos fora do escudo',
+      )
+      // the beam on one of them: it answered the CC
+      expect(run(five, { channel: [-1000, 5000, ['a1']] })).toBe('calm canalizando INVULNERABILITY durante o CC')
+    })
+
+    it('their group shield on the held while held: answered; on none of them, only on themselves, or after the CC: still theirs', () => {
+      expect(run(two, { shield: [200, ['a1', 'a3']] })).toBe('calm respondeu com FORCESHIELD nos presos')
+      expect(run(two, { shield: [200, ['a3']] })).toMatch(/^notUsed /)
+      expect(run(two, { shield: [200, ['d']] })).toMatch(/^notUsed /)
+      expect(run(two, { shield: [2500, ['a1']] })).toMatch(/^notUsed /)
     })
   })
 

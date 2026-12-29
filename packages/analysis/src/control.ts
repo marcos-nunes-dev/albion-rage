@@ -5,7 +5,7 @@
 // skill the player cast meanwhile: nobody casts while stunned or silenced, so their own cast proves the CC was over
 // (cleansed, resisted, shortened by tenacity) even when nothing else showed it.
 
-import type { GameData } from '@ang/game-data'
+import type { GameData, Spell } from '@ang/game-data'
 import { cleansedSomething } from './cleanse'
 import { deadSpans } from './presence'
 import { between, firstAt, inFamily } from './util'
@@ -330,15 +330,89 @@ const OWN_CAST_SLACK_MS = 250
 /** A knocked-down player stays down at most this long (picked up or dead by then). */
 const DOWN_MAX_MS = 15_000
 
+/** A channel ending this long after its cast is none: that end is another channel's (or one never seen started). */
+const CHANNEL_MAX_MS = 12_000
+/** Their channel's effect on an ally this soon after the channel ended still is the channel's last tick. */
+const CHANNEL_TICK_MS = 300
+
+/** A player's channel of a skill that protects allies (Raio Protetor): from its cast to the game's ChannelingEnded. */
+export interface OwnChannel {
+  t: number
+  end: number
+  spell: Spell
+  /** The allies (not the channeler) its effect reached while it lasted. */
+  reached: ReadonlySet<string>
+}
+
+const channelsByWorld = new WeakMap<World, Map<string, OwnChannel[]>>()
+
+/**
+ * Each player's channels of a skill that protects allies: a cast followed by the game's ChannelingEnded (or a cancel) of
+ * that player before any other skill of theirs (another skill breaks a channel), its effect landing on an ally meanwhile.
+ * A channel only on themselves or on enemies (a Meditação, a damage channel) is none: that was a choice not to react
+ * (albion-expert, 2026-12-29 audit A-29-1). While one lasts, cutting it for another defensive wastes the one they chose:
+ * their other defensives could not act (unableOn `channels`).
+ */
+export function ownChannels(world: World, p: Player): readonly OwnChannel[] {
+  let map = channelsByWorld.get(world)
+  if (!map) {
+    map = new Map()
+    const open = new Map<string, Cast>()
+    const spans: { name: string; cast: Cast; end: number }[] = []
+    for (const c of world.casts) {
+      if (c.casterEntity?.kind !== 'player') continue
+      const name = c.casterEntity.player.name
+      if (c.kind === 'channelEnd' || c.kind === 'cancel') {
+        const cast = open.get(name)
+        if (cast && c.t - cast.t <= CHANNEL_MAX_MS) spans.push({ name, cast, end: c.t })
+        open.delete(name)
+      } else if (isPlayerCast(c) && !(c.spellInfo as Spell).name.includes('#') && !CASTABLE_UNDER_CC.test((c.spellInfo as Spell).name))
+        open.set(name, c)
+    }
+    for (const { name, cast, end } of spans) {
+      const spell = cast.spellInfo as Spell
+      const caster = cast.casterEntity as { player: Player }
+      const reached = new Set<string>()
+      for (const h of between(world.casts, cast.t, end + CHANNEL_TICK_MS)) {
+        if (h.kind !== 'hit' || h.casterEntity?.kind !== 'player' || h.casterEntity.player.name !== name) continue
+        if (h.targetEntity?.kind !== 'player' || h.targetEntity.player.name === name) continue
+        if (h.targetEntity.player.friendly !== caster.player.friendly || !h.spellInfo || !inFamily(h.spellInfo.name, spell.name)) continue
+        reached.add(h.targetEntity.player.name)
+      }
+      if (!reached.size) continue
+      const list = map.get(name) ?? []
+      list.push({ t: cast.t, end, spell, reached })
+      map.set(name, list)
+    }
+    channelsByWorld.set(world, map)
+  }
+  return map.get(p.name) ?? []
+}
+
 /**
  * What kept `p` from acting at some time in [from, to], one source for "could they act in the window" (heldBy): the
  * enemy's CC that stops casting (controlOn), a death until they were back (presence.ts deadSpans, the same dead as
  * "Visto") and a knockdown until they acted again, died or DOWN_MAX_MS passed. 2026-12-18 audit: a CC focused and
  * killed 1,3 s into the drop read "não usou · dava para chegar".
+ * `channels`: for one of their defensives, their own channel of another one that protects allies (ownChannels; the
+ * skill asked is none of them): kind 'channel' (2026-12-29 audit A-29-1, a cleanse "atrasada 7,88 s" through her shield's
+ * channel). Never for the drop: a channel there was a choice.
  */
-export function unableOn(world: World, p: Player, from: number, to: number, gd: GameData, movement = false): Control[] {
+export function unableOn(
+  world: World,
+  p: Player,
+  from: number,
+  to: number,
+  gd: GameData,
+  movement = false,
+  channels?: (spell: Spell) => boolean,
+): Control[] {
   const real = world.players.get(p.name) ?? p
   const out = controlOn(world, p, from, to, gd, movement)
+  if (channels)
+    for (const ch of ownChannels(world, real))
+      if (ch.t <= to && ch.end >= from && channels(ch.spell))
+        out.push({ t: ch.t, end: ch.end, spell: ch.spell.name, kind: 'channel', by: p.name })
   for (const [t, end] of deadSpans(world, real))
     if (t <= to && end >= from) out.push({ t, end, spell: '', kind: 'death', by: killerOf(world, real, t) })
   // up again at their first skill (not a cast's repeat nor the game's respawn casts: isPlayerCast)

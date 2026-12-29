@@ -242,6 +242,27 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     new RegExp(String.raw`^(${W}) por (.+) de (\S+) de ([+-]?[\d.]+s) a ([+-]?[\d.]+s) do (drop|engage)$`),
     (m, tr) => `${HELD[m[1] as string]} by ${m[3]}'s ${tr(m[2] as string)} from ${m[4]} to ${m[5]} of the ${m[6]}`,
   ],
+  // their own channel of another defensive (evaluate/common.ts heldBy's heldText, control.ts unableOn `channels`)
+  [/^estava canalizando (.+) no (drop|engage)$/, (m, tr) => `was channeling ${tr(m[1] as string)} in the ${m[2]}`],
+  [
+    /^estava canalizando (.+) enquanto os aliados estavam presos$/,
+    (m, tr) => `was channeling ${tr(m[1] as string)} while the allies were held`,
+  ],
+  [
+    /^canalizando (.+) de ([+-]?[\d.]+s) a ([+-]?[\d.]+s) do (drop|engage)$/,
+    (m, tr) => `channeling ${tr(m[1] as string)} from ${m[2]} to ${m[3]} of the ${m[4]}`,
+  ],
+  [/^canalizando (.+), ((?:morreu|foi derrubado) .+)$/, (m, tr) => `channeling ${tr(m[1] as string)}, ${tr(m[2] as string)}`],
+  // a cleanse owed while another defensive of the cleanser's answered it (evaluate/defense.ts ownCover)
+  [/^canalizando (.+) durante o CC$/, (m, tr) => `channeling ${tr(m[1] as string)} during the CC`],
+  [/^canalizando (.+); (\d+) presos fora do escudo$/, (m, tr) => `channeling ${tr(m[1] as string)}; ${m[2]} held outside the shield`],
+  [
+    /^começou o (.+) com (\d+) já presos, sem limpar antes$/,
+    (m, tr) => `started ${tr(m[1] as string)} with ${m[2]} already held, without cleansing first`,
+  ],
+  [/^usou ([\d.]+m?s) depois do fim do (.+)$/, (m, tr) => `used it ${m[1]} after ${tr(m[2] as string)} ended`],
+  [/^(.+) até ([\d.]+m?s) depois do 1º CC deles$/, (m, tr) => `${tr(m[1] as string)} until ${m[2]} after their first CC`],
+  [/^respondeu com (.+) nos presos$/, (m, tr) => `answered with ${tr(m[1] as string)} on the held allies`],
   [/^estava montado \(montou (\d+)s antes, já tinha lutado\)$/, 'was mounted (got on $1s before, after fighting)'],
   // died or knocked down in the window (heldBy), held by a CC before it or not
   [

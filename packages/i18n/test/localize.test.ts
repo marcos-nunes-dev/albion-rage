@@ -171,6 +171,25 @@ describe('a stored report', () => {
   })
 })
 
+// 2026-12-29 audit A-29-1: a cleanse owed while the cleanser's own other defensive answered it (defense.ts ownCover)
+describe("a cleanser's own other defensive, in English", () => {
+  it('their channel, their shield, and what still counts against them', () => {
+    expect(en('canalizando Raio Protetor durante o CC')).toBe('channeling Protective Beam during the CC')
+    expect(en('canalizando Raio Protetor; 5 presos fora do escudo')).toBe('channeling Protective Beam; 5 held outside the shield')
+    expect(en('respondeu com Escudo de Força nos presos')).toBe('answered with Force Shield on the held allies')
+    expect(en('usou 1.80s depois do fim do Raio Protetor')).toBe('used it 1.80s after Protective Beam ended')
+    expect(en('reagiu 7.88s depois do engage (janela 0…3500ms) · começou o Raio Protetor com 2 já presos, sem limpar antes')).toBe(
+      'reacted 7.88s after the engage (window 0…3500ms) · started Protective Beam with 2 already held, without cleansing first',
+    )
+    expect(en('Raio Protetor até 2.30s depois do 1º CC deles')).toBe('Protective Beam until 2.30s after their first CC')
+  })
+
+  it('their channel as what kept them from another defensive (heldBy)', () => {
+    expect(en('estava canalizando Raio Protetor no engage')).toBe('was channeling Protective Beam in the engage')
+    expect(en('canalizando Raio Protetor de +1.0s a +4.0s do engage')).toBe('channeling Protective Beam from +1.0s to +4.0s of the engage')
+  })
+})
+
 // review 2026-12-16: the "Sob CC" texts (evaluate/common.ts heldBy) read in Portuguese on the English page
 describe('held by the enemy CC, in English', () => {
   it('held, refused, and held for part of the window', () => {

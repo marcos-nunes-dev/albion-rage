@@ -1,15 +1,16 @@
 // What the attack and the defense both say: why a player could not act (down, dead, mounted, out of sight) and
 // how a time offset reads.
 
-import type { GameData } from '@ang/game-data'
+import type { GameData, Spell } from '@ang/game-data'
 import { battleMountAt, battleMountUnsure, mountedThrough, mountSpans } from '../battle-mounts'
 import type { AttackRole, DefenseRole } from '../comp'
 import { type Control, ccWord, couldAct, couldActAcross, unableOn } from '../control'
 import { type CooldownInfo, cooldownAt, describeCooldown, EDGE_SLACK_MS } from '../cooldown'
+import { protectsTeam } from '../defense-scope'
 import { positions, trackPositionAt } from '../enemy-attack'
 import { actedBetween, covered, deadAt, deadSpans } from '../presence'
 import { between } from '../util'
-import { type Cast, dropSpells, isOwnDropCast, isSkillUse, type Player, type World } from '../world'
+import { type Cast, dropSpells, isDropSpell, isOwnDropCast, isSkillUse, type Player, type World } from '../world'
 
 export { EDGE_SLACK_MS }
 
@@ -325,8 +326,26 @@ export function cutIssue(broken: NonNullable<ReturnType<typeof cutCast>>, gd: Ga
         : `começou ${gd.spellLabel(broken.spell)} e cancelou (nenhum CC visto nele)`
 }
 
-/** "silenciado por Orbe Arcano de Player1", "congelado por Congelar Tempo de Player1": the CC's word is control.ts ccWord. */
-const heldText = (c: Control, gd: GameData) => `${ccWord(c.spell, c.kind)} por ${gd.spellLabel(c.spell)} de ${c.by}`
+/**
+ * "silenciado por Orbe Arcano de Player1", "congelado por Congelar Tempo de Player1": the CC's word is control.ts ccWord.
+ * Their own channel (unableOn `channels`): "canalizando Raio Protetor".
+ */
+const heldText = (c: Control, gd: GameData) =>
+  c.kind === 'channel' ? `canalizando ${gd.spellLabel(c.spell)}` : `${ccWord(c.spell, c.kind)} por ${gd.spellLabel(c.spell)} de ${c.by}`
+
+/**
+ * For one of their defensives (`drop`): their channel of another of their defensive jobs that protects the group (a Raio
+ * Protetor; never a heal's beam, a Meditação, a damage channel: albion-expert, 2026-12-29 audit A-29-1) counts as busy
+ * (control.ts unableOn `channels`).
+ */
+export const otherChannel =
+  (p: Player, drop: ReturnType<typeof dropSpells>, gd: GameData) =>
+  (spell: Spell): boolean =>
+    !isDropSpell(spell, drop) &&
+    p.defenseRoles.some((role) => {
+      const other = dropSpells(p, role, gd)
+      return other.prefixes[0] != null && protectsTeam(other.prefixes[0]) && isDropSpell(spell, other)
+    })
 
 /** A skill that moves its caster (a dash, a jump, a blink): a root stops it too (control.ts NO_MOVE_CC). */
 export function movesCaster(drop: ReturnType<typeof dropSpells>, gd: GameData): boolean {
@@ -354,12 +373,23 @@ export function heldBy(
   gd: GameData,
   pressFrom = from,
   clock = from,
+  /** A defensive's: their own channel of another defensive keeps them from it too (control.ts unableOn `channels`). */
+  channels = false,
 ): { kind: 'refused' | 'dead' | 'down' | 'held' | 'partial'; issue: string; t: number } | null {
   // a root holds them only from a skill that moves them (a Holy Fall, a leap: albion-expert, 2026-12-24)
-  const all = unableOn(world, p, Math.min(from, pressFrom, clock), to, gd, movesCaster(drop, gd)).filter((c) => c.t <= to)
+  const all = unableOn(
+    world,
+    p,
+    Math.min(from, pressFrom, clock),
+    to,
+    gd,
+    movesCaster(drop, gd),
+    channels ? otherChannel(p, drop, gd) : undefined,
+  ).filter((c) => c.t <= to)
   if (!all.length) return null
   const controls = all.filter((c) => !OUT_KINDS.has(c.kind))
-  const holding = (t: number) => controls.find((c) => c.t <= t && c.end >= t)
+  // a press the game refused: under the enemy's CC (a channel refuses nothing: pressing breaks it)
+  const holding = (t: number) => controls.find((c) => c.kind !== 'channel' && c.t <= t && c.end >= t)
   // a press from `pressFrom` (a drop skill pressed just before the drop's first one is still its own)
   const own = p.recorder == null ? [] : between(world.battle.own.get(p.recorder) ?? [], pressFrom, to)
   for (const e of own) {
@@ -404,8 +434,12 @@ export function heldWithAllies(
   to: number,
   world: World,
   gd: GameData,
+  /** The cleanse's skills: their channel of another defensive counts as held (control.ts unableOn `channels`). */
+  drop?: ReturnType<typeof dropSpells>,
 ): { t: number; issue: string } | null {
-  const controls = unableOn(world, p, from, to, gd).filter((c) => !OUT_KINDS.has(c.kind) && c.end > from && c.t <= to)
+  const controls = unableOn(world, p, from, to, gd, false, drop ? otherChannel(p, drop, gd) : undefined).filter(
+    (c) => !OUT_KINDS.has(c.kind) && c.end > from && c.t <= to,
+  )
   if (!controls.length) return null
   const spans = allies
     .map(([a, b]) => [Math.max(from, a), Math.min(to, b)] as [number, number])

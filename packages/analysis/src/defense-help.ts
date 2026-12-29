@@ -8,7 +8,7 @@ import { positions, trackPositionAt } from './enemy-attack'
 import type { Burst } from './phases'
 import { skillReach } from './reach'
 import { between, consumableFamily, effectiveHeal, inFamily, loadoutRoot, lowerBound } from './util'
-import type { Cast, Hit, Player, World } from './world'
+import type { Cast, EffectGain, Hit, Player, World } from './world'
 
 export interface DefenseHelp {
   /** Our players who helped others during the engage, most healing first. */
@@ -117,6 +117,31 @@ function familyCasts(world: World, effect: string): Cast[] {
     w.family.set(effect, list)
   }
   return list
+}
+
+/**
+ * Another ally's cast that put `g`, an effect of an ally's skill shown on an ally of ours, on them (a Guard Rune, a
+ * Judicator's field, a Force Shield: the game sends no CastHit for them, only the effect on the ally): that ally's cast of
+ * the effect's skill shortly before (AREA_SOURCE_MS), the nearest one to where the ally stood. Null: none, or the ally's own
+ * skill gave it (their cleanse potion, their own rune), or a skill that helps no ally by the game's data (two allies
+ * drinking the same potion). The one reading of "whose area reached them" (the engage's help, a cleanser's own group
+ * defensive on the held: evaluate/defense.ts ownCover).
+ */
+export function helpSource(world: World, gd: GameData, g: EffectGain): Cast | null {
+  if (!g.target.friendly) return null
+  const name = g.spell.name
+  if (name.startsWith('PASSIVE_') || consumableFamily(name)) return null
+  // our casts of the effect's skill (itself, like Arcane Protection on one ally, or a parent, like Guard Rune's)
+  const recent = between(familyCasts(world, name), g.t - AREA_SOURCE_MS, g.t)
+  if (recent.some((c) => ally(c.casterEntity) === g.target)) return null
+  const sources = recent.filter((c) => {
+    const caster = ally(c.casterEntity)
+    return caster != null && caster !== g.target && gd.spellEffects(c.spellInfo?.name ?? '').helpsAllies
+  })
+  if (!sources.length) return null
+  const at = trackPositionAt(positions(world).get(g.target.name), g.t, POSITION_MS, POSITION_MS)
+  const distance = (c: Cast) => (at && c.target ? Math.hypot(c.target[0] - at[0], c.target[1] - at[1]) : Number.POSITIVE_INFINITY)
+  return sources.reduce((best, c) => (distance(c) < distance(best) || (distance(c) === distance(best) && c.t > best.t) ? c : best))
 }
 
 /**
@@ -269,29 +294,12 @@ export function defenseHelp(
     }
   }
 
-  // effects of an ally's ground area that showed up on another ally (Guard Rune, Judicator's field…):
-  // the game sends no CastHit for them, only the effect on the ally, so the source is the ally's cast of
-  // that effect's skill shortly before, the nearest one to where the ally stood
+  // effects of an ally's ground area that showed up on another ally (helpSource)
   // a preventive area (a Guard Rune before the dive lands) counts from a little before the engage
   for (const g of between(world.gains ?? [], burst.start - PREVENTIVE_MS, until)) {
-    if (!g.target.friendly) continue
+    const source = helpSource(world, gd, g)
+    if (!source) continue
     const name = g.spell.name
-    if (name.startsWith('PASSIVE_') || consumableFamily(name)) continue
-    // our casts of the effect's skill (itself, like Arcane Protection on one ally, or a parent, like Guard Rune's)
-    const recent = between(familyCasts(world, name), g.t - AREA_SOURCE_MS, g.t)
-    // the ally's own skill gave it (their cleanse potion, their own rune): nobody helped them
-    if (recent.some((c) => ally(c.casterEntity) === g.target)) continue
-    // a skill of another ally that helps allies by the game's data (not two allies drinking the same potion)
-    const sources = recent.filter((c) => {
-      const caster = ally(c.casterEntity)
-      return caster != null && caster !== g.target && helps(c.spellInfo?.name ?? '')
-    })
-    if (!sources.length) continue
-    const at = trackPositionAt(track.get(g.target.name), g.t, POSITION_MS, POSITION_MS)
-    const distance = (c: Cast) => (at && c.target ? Math.hypot(c.target[0] - at[0], c.target[1] - at[1]) : Number.POSITIVE_INFINITY)
-    const source = sources.reduce((best, c) =>
-      distance(c) < distance(best) || (distance(c) === distance(best) && c.t > best.t) ? c : best,
-    )
     const caster = ally(source.casterEntity) as Player
     aid(caster, g.target)
     if (!victims.has(g.target.name)) continue

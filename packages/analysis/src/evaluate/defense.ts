@@ -16,11 +16,12 @@ import {
   FREE_MIN_MS,
   freezesEnemies,
   HOLDS_POSITION_CC,
+  ownChannels,
   shownAsHit,
   unableOn,
 } from '../control'
 import { cooldownAt, onlyBoostsCooldowns } from '../cooldown'
-import { defenseHelp } from '../defense-help'
+import { defenseHelp, helpSource } from '../defense-help'
 import { protectsTeam } from '../defense-scope'
 import { type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } from '../enemy-attack'
 import type { Burst } from '../phases'
@@ -41,6 +42,7 @@ import {
   heldWithAllies,
   inTiming,
   movesCaster,
+  otherChannel,
   pressedAt,
   whyAbsent,
 } from './common'
@@ -88,6 +90,16 @@ const cleanseOnlyHeld = (name: string) =>
 const SELF_SHORT = `o CC deles nele soltou em menos de ${(FREE_MIN_MS / 1000).toFixed(1).replace('.', ',')} s (acabou, ou outro limpou antes): nada a responder; segurar para o próximo estava certo`
 /** Their CC landing this long after their engage ended is still its own (a hit a beat after its last skill). */
 const CLEANSE_AFTER_END_MS = 1000
+/**
+ * A cleanser's own channel over the owed CC (ownCover, albion-expert 2026-12-29): started this long after 2+ were already
+ * held, they could have cleansed first (the cleanse is instant) and then channeled.
+ */
+const CHANNEL_AFTER_HELD_MS = 500
+/** A group this big held this long, none of them reached by the cleanser's channel: maybe theirs to cleanse, never late. */
+const BIG_HOLD_ALLIES = 5
+const BIG_HOLD_MS = 2000
+/** A skill's cast and the area it lays (FORCESHIELD's spell, then its area) this close together are one use. */
+const SAME_USE_MS = 1000
 
 /** A personal defensive's reasons are looked for this long after the window (the burst it should have answered lands late). */
 const PERSONAL_AFTER_MS = 3000
@@ -399,11 +411,12 @@ export function evaluateDefense(
    * - `short`: the group was held (2+, or the cleanser with one), but too briefly for it: no fault, said so.
    * One player held is that player's; a CC landing while the cleanser was busy in our drop (inOwnDrop) never asks it.
    */
-  const cleanseHold = (
+  /** Each one's (the cleanser too) longest chain of their holds in `ccs` around `who` (control.ts chainSpans). */
+  const holdsAround = (
     ccs: readonly Cast[],
     who: string,
     near: (name: string, t: number) => boolean,
-  ): { owed: boolean; short: boolean; onlyHeld: string | null } => {
+  ): Map<string, readonly [number, number]> => {
     const spans = new Map<string, [number, number][]>()
     for (const c of ccs) {
       if (inOwnDrop(who, c.t)) continue
@@ -413,10 +426,22 @@ export function evaluateDefense(
       list.push([c.t, heldUntil(c)])
       spans.set(name, list)
     }
-    // each one's longest chain of holds (control.ts chainSpans)
-    const longest = (list: [number, number][]): number => Math.max(0, ...chainSpans(list).map(([a, b]) => b - a))
-    const others = [...spans].filter(([name]) => name !== who).map(([name, list]) => [name, longest(list)] as const)
-    const self = spans.get(who)
+    const out = new Map<string, readonly [number, number]>()
+    for (const [name, list] of spans) {
+      const chain = chainSpans(list).reduce((a, b) => (b[1] - b[0] > a[1] - a[0] ? b : a))
+      out.set(name, chain)
+    }
+    return out
+  }
+  const cleanseHold = (
+    ccs: readonly Cast[],
+    who: string,
+    near: (name: string, t: number) => boolean,
+  ): { owed: boolean; short: boolean; onlyHeld: string | null } => {
+    const holds = holdsAround(ccs, who, near)
+    const longest = (span: readonly [number, number] | undefined): number => (span ? span[1] - span[0] : 0)
+    const others = [...holds].filter(([name]) => name !== who).map(([name, span]) => [name, longest(span)] as const)
+    const self = holds.get(who)
     const held = others.filter(([, ms]) => ms >= FREE_MIN_MS)
     const owed = held.length >= 2 || (self != null && longest(self) >= FREE_MIN_MS && held.length >= 1)
     const group = others.length >= 2 || (self != null && others.length >= 1)
@@ -430,6 +455,88 @@ export function evaluateDefense(
   }
   const cleanseOwed = (ccs: readonly Cast[], who: string, near: (name: string, t: number) => boolean): boolean =>
     cleanseHold(ccs, who, near).owed
+  /**
+   * A cleanse owed while the cleanser was answering it with another defensive of theirs (albion-expert, 2026-12-29 audit
+   * A-29-1: "limpeza atrasada 7,88 s" through her Raio Protetor's channel, the CC wholly inside it). Their own only: one of
+   * their defensive jobs may excuse another of theirs, never someone else's.
+   * - their channel of a skill that protects allies (control.ts ownChannels) over the owed CC: cutting it to cleanse
+   *   wastes the one they chose. Wholly inside it: `covered`; outlasting it: owed again only when 2+ stay held
+   *   FREE_MIN_MS after it ended, timed from then (`from`); a big group held (BIG_HOLD_ALLIES held BIG_HOLD_MS) none of
+   *   whom the channel reached: `maybe`, never late. Started with 2+ already held CHANNEL_AFTER_HELD_MS (the cleanse is
+   *   instant: cleanse, then channel): still theirs, said (`charged`);
+   * - an instant group defensive of theirs whose effect reached one of the held while held: `covered`. Not one only on
+   *   themselves (boots, a potion, their armor), one that reached none of the held, nor one after the CC was over.
+   */
+  type OwnCover = { kind: 'covered' | 'maybe' | 'charged'; issue: string } | { kind: 'from'; t: number; label: string }
+  const ownCover = (
+    p: Player,
+    drop: ReturnType<typeof dropSpells>,
+    ccs: readonly Cast[],
+    near: (name: string, t: number) => boolean,
+  ): OwnCover | null => {
+    const held = [...holdsAround(ccs, p.name, near)]
+      .filter(([name, [a, b]]) => name !== p.name && b - a >= FREE_MIN_MS)
+      .map(([name, [a, b]]) => ({ name, a, b }))
+    if (!held.length) return null
+    const lo = minOf(held.map((h) => h.a))
+    const hi = maxOf(held.map((h) => h.b))
+    const theirs = otherChannel(p, drop, gd)
+    const channel = ownChannels(world, p).find((ch) => theirs(ch.spell) && ch.t <= hi && ch.end >= lo)
+    if (channel) {
+      const label = gd.spellLabel(channel.spell.name)
+      const already = held.filter((h) => h.a <= channel.t - CHANNEL_AFTER_HELD_MS && h.b > channel.t).length
+      if (already >= 2) return { kind: 'charged', issue: `começou o ${label} com ${already} já presos, sem limpar antes` }
+      if (held.filter((h) => h.b - Math.max(h.a, channel.end) >= FREE_MIN_MS).length >= 2) return { kind: 'from', t: channel.end, label }
+      const big = held.filter((h) => h.b - h.a >= BIG_HOLD_MS)
+      if (big.length >= BIG_HOLD_ALLIES && !held.some((h) => channel.reached.has(h.name)))
+        return { kind: 'maybe', issue: `canalizando ${label}; ${big.length} presos fora do escudo` }
+      return { kind: 'covered', issue: `canalizando ${label} durante o CC` }
+    }
+    // an instant group defensive of another job of theirs, on one of the held while held
+    const heldAt = new Map(held.map((h) => [h.name, h] as const))
+    for (const role of p.defenseRoles) {
+      const other = dropSpells(p, role, gd)
+      const root = other.prefixes[0]
+      if (!root || !protectsTeam(root) || other.prefixes.some((x) => drop.prefixes.includes(x))) continue
+      for (const c of usesOf(p.name)) {
+        if (c.t < lo || c.t > hi || !c.spellInfo || !isDropSpell(c.spellInfo, other) || isDropSpell(c.spellInfo, drop)) continue
+        const spell = c.spellInfo.name
+        const heldThen = (name: string, t: number) => {
+          const on = heldAt.get(name)
+          return on != null && t >= on.a && t <= on.b
+        }
+        // its hit on one of the held while held, or its effect shown on them that this very cast put there (an area:
+        // defense-help.ts helpSource, the engage's help's reading)
+        const reached =
+          between(world.casts, c.t, hi).some(
+            (h) =>
+              h.kind === 'hit' &&
+              h.casterEntity?.kind === 'player' &&
+              h.casterEntity.player.name === p.name &&
+              h.targetEntity?.kind === 'player' &&
+              h.spellInfo != null &&
+              inFamily(h.spellInfo.name, spell) &&
+              heldThen(h.targetEntity.player.name, h.t),
+          ) ||
+          between(world.gains ?? [], c.t, hi).some((g) => {
+            if (!heldThen(g.target.name, g.t)) return false
+            const source = helpSource(world, gd, g)
+            // this use: its cast or the area it laid (both are its family's, a beat apart)
+            return (
+              source != null &&
+              source.casterEntity?.kind === 'player' &&
+              source.casterEntity.player.name === p.name &&
+              source.spellInfo != null &&
+              inFamily(source.spellInfo.name, spell) &&
+              source.t >= c.t &&
+              source.t <= c.t + SAME_USE_MS
+            )
+          })
+        if (reached) return { kind: 'covered', issue: `respondeu com ${gd.spellLabel(spell)} nos presos` }
+      }
+    }
+    return null
+  }
   /** A stun of theirs on `who` in [from, to] that Purity would answer but let go before FREE_MIN_MS (heldLong). */
   const shortStunOn = (who: string, from: number, to: number): boolean =>
     between(world.casts, from, to).some(
@@ -819,6 +926,23 @@ export function evaluateDefense(
             status: 'usedLater',
             issues: [`usou ${spell ? gd.spellLabel(spell) : 'a skill'} ${fmtMs(t - landedAt)} depois, no engage seguinte (julgado lá)`],
           }
+        // the engage's own CC owed it while another defensive of theirs answered it (ownCover): no lateness from it
+        const cover =
+          role.answersCc && ownCcOwed()
+            ? ownCover(p, drop, cleansableCc(anchor + from, Math.min(anchor + to + EDGE_SLACK_MS, cleanseUntil)), (name, at) =>
+                nearAt(p.name, name, at, blameReach, meRef),
+              )
+            : null
+        const coverRow = (status: DefenseStatus, issue: string, shown = offsetMs): DefenseResult => ({
+          player: fighter,
+          role,
+          castT: t,
+          spell,
+          cooldown: null,
+          status,
+          offsetMs: shown,
+          issues: [issue],
+        })
         const verdict = judgeLateUse(
           {
             offsetMs,
@@ -843,7 +967,20 @@ export function evaluateDefense(
             // free to act from when it was owed (the engage; the part of the window before it is leeway for an early
             // press, never a duty) to the window's end, min(FREE_MIN_MS, that stretch): held there is no lateness
             // (albion-expert, 2026-12-26; was half the whole window, chained CCs' gaps counted free)
-            free: couldActIn(unableOn(world, p, anchor + Math.max(0, from), anchor + to, gd), anchor + Math.max(0, from), anchor + to),
+            // (their own channel of another defensive too, control.ts unableOn `channels`: a cleanse's is ownCover's)
+            free: couldActIn(
+              unableOn(
+                world,
+                p,
+                anchor + Math.max(0, from),
+                anchor + to,
+                gd,
+                false,
+                role.answersCc ? undefined : otherChannel(p, drop, gd),
+              ),
+              anchor + Math.max(0, from),
+              anchor + to,
+            ),
             inOurDrop: ourDrops.some((d) => d.start > start && t >= d.start - 1000 && t <= d.end),
             answeredHarmMs: answered ? answered.t - anchor : null,
             // a personal one past its limit is late only with their enemy still on them (ruling 2026-12-22): hit or held
@@ -856,6 +993,23 @@ export function evaluateDefense(
           },
           (x) => reactionIssue(x, role),
         )
+        // only a late one: their own other defensive never takes a credit (an answer to a newer CC, the skill back…)
+        if (verdict.status === 'late') {
+          if (cover?.kind === 'covered') return coverRow('usedLater', cover.issue)
+          if (cover?.kind === 'maybe') return coverRow('maybeCooldown', cover.issue)
+          // owed again after their channel ended: timed from its end, the role's window's length (as from the engage)
+          if (cover?.kind === 'from' && t - cover.t <= to - Math.max(0, from) + EDGE_SLACK_MS)
+            return coverRow('ok', `usou ${fmtMs(t - cover.t)} depois do fim do ${cover.label}`, t - cover.t)
+        }
+        // what else is said with it: a cut cast's text; their channel started with the group already held, or ended with it
+        // still held (ownCover)
+        const extra = [
+          cut,
+          verdict.status === 'late' && cover?.kind === 'charged' ? cover.issue : null,
+          verdict.status === 'late' && cover?.kind === 'from'
+            ? `${cover.label} até ${fmtMs(cover.t - anchor)} depois do 1º CC deles`
+            : null,
+        ].filter((x): x is string => x != null)
         const row: DefenseResult = {
           player: fighter,
           role,
@@ -864,7 +1018,9 @@ export function evaluateDefense(
           cooldown: ready.status === 'notUsed' ? null : ready.cooldown,
           status: verdict.status,
           offsetMs: verdict.offsetMs,
-          issues: cut ? verdict.issues.map((x, i) => (i === verdict.issues.length - 1 ? `${x} · ${cut}` : x)) : verdict.issues,
+          issues: extra.length
+            ? verdict.issues.map((x, i) => (i === verdict.issues.length - 1 ? [x, ...extra].join(' · ') : x))
+            : verdict.issues,
         }
         if (verdict.gate === 'owed') ANSWERED_HARM.add(row)
         return row
@@ -982,7 +1138,18 @@ export function evaluateDefense(
         // (a death or knockdown: the time they had counts from the engage's landing, never from the early credit before it)
         const held =
           absent.status === 'notUsed' && !cancelled && dangerFor(p.name, personal, anchor + from, anchor + to + PERSONAL_AFTER_MS)
-            ? heldBy(p, drop, anchor + from, anchor + to, 'engage', world, gd, anchor + from, Math.max(anchor, anchor + from))
+            ? heldBy(
+                p,
+                drop,
+                anchor + from,
+                anchor + to,
+                'engage',
+                world,
+                gd,
+                anchor + from,
+                Math.max(anchor, anchor + from),
+                !role.answersCc,
+              )
             : null
         if (held && held.kind !== 'partial') {
           results.push({
@@ -1033,7 +1200,7 @@ export function evaluateDefense(
           const heldOwed =
             owed == null
               ? null
-              : heldBy(p, drop, owed, Math.max(anchor + to, owed + OWED_WINDOW_MS), 'engage', world, gd, anchor + from, owed)
+              : heldBy(p, drop, owed, Math.max(anchor + to, owed + OWED_WINDOW_MS), 'engage', world, gd, anchor + from, owed, true)
           // used past the engage's period within OWED_WINDOW_MS of when the harm was done: that answer, judged as any later
           // use (late-use.ts: on time for that harm), never "não usou" (2026-12-28 audit A-28-5: a Holy Fall 0,14 s past
           // `until`, 2,6 s after the harm near them). Into the next enemy engage's period too (a dense brawl: it starts a
@@ -1118,6 +1285,23 @@ export function evaluateDefense(
           })
           continue
         }
+        // owed while another defensive of theirs answered it (ownCover: their channel over it, a group defensive on the
+        // held): no fault; started their channel with the group already held: still theirs, said with the verdict
+        const cover = absent.status === 'notUsed' && ccNearMe && !cancelled ? ownCover(p, drop, cleansable, heldNear) : null
+        if (cover?.kind === 'covered' || cover?.kind === 'maybe') {
+          results.push({
+            player: fighter,
+            role,
+            status: cover.kind === 'covered' ? 'calm' : 'maybeCooldown',
+            castT: null,
+            offsetMs: null,
+            spell: null,
+            issues: [cover.issue],
+            cooldown: absent.cooldown,
+          })
+          continue
+        }
+        const coverNote = cover?.kind === 'charged' ? ` · ${cover.issue}` : ''
         const status: DefenseStatus =
           absent.status === 'notUsed' && (personal ? due == null : group ? !harmNear : !ccNearMe) ? 'calm' : absent.status
         if (status === 'calm') {
@@ -1186,7 +1370,7 @@ export function evaluateDefense(
               ? personal
                 ? `${due?.why} e não se protegeu · ${issue}${held ? ` · ${held.issue}` : ''}`
                 : // placed by a skill of theirs that struck them (nearRefOf): seen, never "posição não vista" (A-24-8)
-                  `${lead}${issue}${held ? ` · ${held.issue}` : ''}${away == null && near == null ? ` · ${unknownDistance('engage', where)}` : ''}`
+                  `${lead}${issue}${held ? ` · ${held.issue}` : ''}${coverNote}${away == null && near == null ? ` · ${unknownDistance('engage', where)}` : ''}`
               : issue,
           ],
           cooldown,
