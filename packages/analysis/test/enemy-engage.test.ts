@@ -39,6 +39,8 @@ const SPELLS: Record<number, [string, number, string]> = {
   20: ['INVULNERABILITY#CHANNEL', 0, ''],
   21: ['FORCESHIELD', 40, ''],
   22: ['FORCESHIELD_EFFECT', 0, ''],
+  23: ['HOLY_BEAM_TEST', 0, ''],
+  24: ['HOLY_BEAM_TEST#CHANNEL', 0, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -1083,12 +1085,12 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
         ],
       },
     }).defense.roles[0]
-    const run = (beamOn: P | null) => {
+    const run = (beamOn: P | null, beam = 19) => {
       const d = { ...player('d', true, 6), defenseRoles: [hfRole, chRole], seen } as P
       const w = world({
         enemies,
         allies: [a1, a2, d],
-        casts: [...drop(10_000), [d, 9_800, 19]],
+        casts: [...drop(10_000), [d, 9_800, beam]],
         hits: [
           [e1, a1, 10_500, 1],
           [e2, a2, 10_600, 1],
@@ -1097,9 +1099,9 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
       })
       const me = { kind: 'player', player: d }
       ;(w as unknown as { casts: unknown[] }).casts = [
-        { t: 9_800, kind: 'spell', seq: 7, spellInfo: spell(19), casterEntity: me, targetEntity: null },
+        { t: 9_800, kind: 'spell', seq: 7, spellInfo: spell(beam), casterEntity: me, targetEntity: null },
         ...(beamOn
-          ? [{ t: 9_900, kind: 'hit', spellInfo: spell(20), casterEntity: me, targetEntity: { kind: 'player', player: beamOn } }]
+          ? [{ t: 9_900, kind: 'hit', spellInfo: spell(beam + 1), casterEntity: me, targetEntity: { kind: 'player', player: beamOn } }]
           : []),
         { t: 16_000, kind: 'channelEnd', spellInfo: null, casterEntity: me, targetEntity: null },
       ]
@@ -1113,6 +1115,10 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
     }
     expect(run(a2)).toBe('controlled estava canalizando INVULNERABILITY no engage')
     expect(run(null)).toMatch(/^notUsed /)
+    // a heal's beam on an ally (no defensive job of theirs, a Luz Sagrada): a choice, never an excuse nor a rename
+    // (620ef403 #16 review: "estava canalizando Luz Sagrada" for the Névoa of a stunned healer)
+    expect(run(a2, 23)).toMatch(/^notUsed /)
+    expect(run(a2, 23)).not.toMatch(/canalizando/)
   })
 
   // 2026-12-24 audit A-24-8: a healer rooted, then held, as the dive reached them read "não usou" Holy Fall (a dash)
